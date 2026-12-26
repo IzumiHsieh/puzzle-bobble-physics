@@ -4,7 +4,7 @@
 ; RAM: $0332 seed  $0822 player*2  $0852 state  $0856 parity  $0862 ball  $086E next
 ;      $087A landing cell  $0892 balls to drop  $08AE color mask  $08BA angle
 ;      $0AAA boss/no-black flag  $0AAC boss HP  $0AAE shot count  $0AB0 hit count
-;      $052A password chars  $097A color counts  $09F8 total deaths  $08BE aim (never 64)
+;      $052A password chars  $097A color counts  $09F8 password value  $08BE aim (never 64)
 ; Cell values: 1-8 colors, 9 fire, A thunder, B water, C boss; bit 15 = not matchable
 ; Level nibbles: 9 random, A fire, B water, C thunder, D boss
 ;      $7F:D200 board (P1), $7F:D400 flood-fill visited
@@ -4159,9 +4159,9 @@ L_80A11D:
     JSR L_80A85A                     ; 80A122 20 5a a8    
     JSL L_80FC17                     ; 80A125 22 17 fc 80 
     LDA $0862,Y                      ; 80A129 b9 62 08    
-    CMP #$0009                       ; 80A12C c9 09 00    
+    CMP #$0009                       ; 80A12C c9 09 00      normal colors vs special shot ball
     BCC L_80A134                     ; 80A12F 90 03       
-    JMP L_80A1D8                     ; 80A131 4c d8 a1    
+    JMP LandWildBall                 ; 80A131 4c d8 a1    
 L_80A134:
     STA $B4                          ; 80A134 85 b4       
     PHY                              ; 80A136 5a          
@@ -4234,7 +4234,8 @@ L_80A1B2:
 L_80A1D2:
     JSL L_85EFC4                     ; 80A1D2 22 c4 ef 85 
     BRA L_80A199                     ; 80A1D6 80 c1       
-L_80A1D8:
+; ball value >= 9: not placed; removes every ball equal to the first neighbor, or fires that special
+LandWildBall:
     STA $B4                          ; 80A1D8 85 b4       
     JSL L_80E099                     ; 80A1DA 22 99 e0 80 
     LDA #$E600                       ; 80A1DE a9 00 e6    
@@ -4756,7 +4757,7 @@ L_80A5DB:
     LDA $0A5E                        ; 80A5E1 ad 5e 0a    
     BEQ L_80A5EE                     ; 80A5E4 f0 08       
     STZ $0A5E                        ; 80A5E6 9c 5e 0a    
-    LDA #$000C                       ; 80A5E9 a9 0c 00      $0A5E override: value $0C
+    LDA #$000C                       ; 80A5E9 a9 0c 00      $0A5E set: next ball is $0C (wild)
     BRA L_80A5F6                     ; 80A5EC 80 08       
 L_80A5EE:
     JSL RollColor                    ; 80A5EE 22 cf db 80   ROLL the new next ball (no RngNext call here)
@@ -4929,7 +4930,7 @@ L_80A733:
     JSR L_80A85A                     ; 80A748 20 5a a8    
     PLA                              ; 80A74B 68          
     STA $B4                          ; 80A74C 85 b4       
-    JSL L_85E902                     ; 80A74E 22 02 e9 85 
+    JSL CountForWildBall             ; 80A74E 22 02 e9 85 
     JSL L_80E099                     ; 80A752 22 99 e0 80 
     JSL SpawnBallSprite              ; 80A756 22 74 de 80 
     STZ $B4                          ; 80A75A 64 b4       
@@ -5006,7 +5007,7 @@ L_80A7E4:
     JSR L_80A85A                     ; 80A7ED 20 5a a8    
     PLA                              ; 80A7F0 68          
     STA $B4                          ; 80A7F1 85 b4       
-    JSL L_85E902                     ; 80A7F3 22 02 e9 85 
+    JSL CountForWildBall             ; 80A7F3 22 02 e9 85 
     JSL L_80DD2B                     ; 80A7F7 22 2b dd 80 
     STZ $B4                          ; 80A7FB 64 b4       
     PHY                              ; 80A7FD 5a          
@@ -15396,7 +15397,8 @@ L_85E8E7:
 L_85E900:
     PLP                              ; 85E900 28          
     RTL                              ; 85E901 6b          
-L_85E902:
+; mode with $0A48 != 0: 48 of one color ($0A4A+) sets $0A5E
+CountForWildBall:
     PHX                              ; 85E902 da          
     PHY                              ; 85E903 5a          
     PHA                              ; 85E904 48          
@@ -15432,7 +15434,7 @@ L_85E93B:
     BNE L_85E94E                     ; 85E941 d0 0b       
     STA $0A4A,X                      ; 85E943 9d 4a 0a    
     DEC A                            ; 85E946 3a          
-    STA $0A5E                        ; 85E947 8d 5e 0a    
+    STA $0A5E                        ; 85E947 8d 5e 0a      grant the wild ball
     JSL L_85E8E7                     ; 85E94A 22 e7 e8 85 
 L_85E94E:
     PLB                              ; 85E94E ab          
@@ -18749,7 +18751,7 @@ L_8F8F39:
     EOR $BA                          ; 8F8FFF 45 ba        ?
     STA $B8                          ; 8F9001 85 b8        ?
     RTS                              ; 8F9003 60           ?
-; in: chars $B0-$BA; out: $B0!=0 ok, $B2 round (1-100), $09F8 total deaths (decoder accepts 1-999)
+; in: chars $B0-$BA; out: $B0!=0 ok, $B2 round (1-100), $09F8 value (1-999)
 DecodePassword:
     LDA $B0                          ; 8F9004 a5 b0       
     EOR $BA                          ; 8F9006 45 ba       
