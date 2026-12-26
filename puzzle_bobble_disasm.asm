@@ -4,7 +4,7 @@
 ; RAM: $0332 seed  $0822 player*2  $0852 state  $0856 parity  $0862 ball  $086E next
 ;      $087A landing cell  $0892 balls to drop  $08AE color mask  $08BA angle
 ;      $0AAA boss/no-black flag  $0AAC boss HP  $0AAE shot count  $0AB0 hit count
-;      $052A password chars  $097A color counts  $09F8 password value  $08BE aim (never 64)
+;      $052A password chars  $097A color counts  $09F8 total deaths  $08BE aim (never 64)
 ; Cell values: 1-8 colors, 9 fire, A thunder, B water, C boss; bit 15 = not matchable
 ; Level nibbles: 9 random, A fire, B water, C thunder, D boss
 ;      $7F:D200 board (P1), $7F:D400 flood-fill visited
@@ -18749,7 +18749,7 @@ L_8F8F39:
     EOR $BA                          ; 8F8FFF 45 ba        ?
     STA $B8                          ; 8F9001 85 b8        ?
     RTS                              ; 8F9003 60           ?
-; in: chars $B0-$BA; out: $B0!=0 ok, $B2 round (1-100), $09F8 value (1-999)
+; in: chars $B0-$BA; out: $B0!=0 ok, $B2 round (1-100), $09F8 total deaths (decoder accepts 1-999)
 DecodePassword:
     LDA $B0                          ; 8F9004 a5 b0       
     EOR $BA                          ; 8F9006 45 ba       
