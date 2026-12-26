@@ -1,11 +1,15 @@
-; Puzzle Bobble (J) SNES - annotated listing, v2 (static analysis, not reassemblable)
+; Puzzle Bobble (J) SNES - annotated listing, v3 (static analysis, not reassemblable)
 ; "?" = reached only from heuristic seeds; verify before relying on it
 ; NMI/IRQ go through RAM $00A8/$00AC; real handlers not located
 ; RAM: $0332 seed  $0822 player*2  $0852 state  $0856 parity  $0862 ball  $086E next
 ;      $087A landing cell  $0892 balls to drop  $08AE color mask  $08BA angle
 ;      $0AAA boss/no-black flag  $0AAC boss HP  $0AAE shot count  $0AB0 hit count
+;      $052A password chars  $097A color counts  $09F8 password value  $08BE aim (never 64)
+; Cell values: 1-8 colors, 9 fire, A thunder, B water, C boss; bit 15 = not matchable
+; Level nibbles: 9 random, A fire, B water, C thunder, D boss
 ;      $7F:D200 board (P1), $7F:D400 flood-fill visited
 ; Data, not listed: bank $81 = velocity tables, level data ($8200) and shot path tables
+; $85:E7AB-E86A = special ball effect scripts
 
 ; --- $80829A ---
 L_80829A:
@@ -555,7 +559,8 @@ L_80870C:
     INX                              ; 808741 e8          
     INX                              ; 808742 e8          
     RTS                              ; 808743 60          
-L_808744:
+; updates shadow tiles, sets dirty bits in $081A
+RedrawCell:
     PHP                              ; 808744 08          
     REP #$30                         ; 808745 c2 30       
     LDA $0824                        ; 808747 ad 24 08    
@@ -4107,7 +4112,7 @@ State02_Flight:
     STA $0872,Y                      ; 80A0B7 99 72 08    
     PEA $0000                        ; 80A0BA f4 00 00    
     PEA $0050                        ; 80A0BD f4 50 00    
-    JSL L_85BC0B                     ; 80A0C0 22 0b bc 85 
+    JSL AddScore                     ; 80A0C0 22 0b bc 85 
     LDA #$0005                       ; 80A0C4 a9 05 00    
     STA $B6                          ; 80A0C7 85 b6       
     LDA #$0009                       ; 80A0C9 a9 09 00    
@@ -4131,7 +4136,7 @@ L_80A0D7:
     STA $0872,Y                      ; 80A0EE 99 72 08    
     PEA $0000                        ; 80A0F1 f4 00 00    
     PEA $0050                        ; 80A0F4 f4 50 00    
-    JSL L_85BC0B                     ; 80A0F7 22 0b bc 85 
+    JSL AddScore                     ; 80A0F7 22 0b bc 85 
     LDA #$0005                       ; 80A0FB a9 05 00    
     STA $B6                          ; 80A0FE 85 b6       
     LDA #$0009                       ; 80A100 a9 09 00    
@@ -4162,7 +4167,7 @@ L_80A134:
     PHY                              ; 80A136 5a          
     TYX                              ; 80A137 bb          
     INC $08A2,X                      ; 80A138 fe a2 08    
-    JSL L_808744                     ; 80A13B 22 44 87 80 
+    JSL RedrawCell                   ; 80A13B 22 44 87 80 
     PLY                              ; 80A13F 7a          
     LDA #$E600                       ; 80A140 a9 00 e6    
     STA $085E,Y                      ; 80A143 99 5e 08    
@@ -4170,10 +4175,10 @@ L_80A134:
     LDA $0862,Y                      ; 80A149 b9 62 08    
     STA $7FD200,X                    ; 80A14C 9f 00 d2 7f 
     JSL L_80FC30                     ; 80A150 22 30 fc 80 
-    JSR L_80A2E4                     ; 80A154 20 e4 a2    
+    JSR CountColors                  ; 80A154 20 e4 a2      count colors before any special fires
     LDA #$0001                       ; 80A157 a9 01 00    
     STA $B6                          ; 80A15A 85 b6       
-    JSR L_80A230                     ; 80A15C 20 30 a2    
+    JSR FindAdjacentSpecial          ; 80A15C 20 30 a2    
     BCC L_80A199                     ; 80A15F 90 38       
     LDA $0896,Y                      ; 80A161 b9 96 08    
     CMP #$0009                       ; 80A164 c9 09 00    
@@ -4183,7 +4188,7 @@ L_80A134:
     PHA                              ; 80A16E 48          
     PEA $0000                        ; 80A16F f4 00 00    
     PEA $1000                        ; 80A172 f4 00 10    
-    JSL L_85BC0B                     ; 80A175 22 0b bc 85 
+    JSL AddScore                     ; 80A175 22 0b bc 85 
     PLA                              ; 80A179 68          
     PLA                              ; 80A17A 68          
     PLA                              ; 80A17B 68          
@@ -4193,7 +4198,7 @@ L_80A134:
     JSR L_80A85A                     ; 80A182 20 5a a8    
     PLA                              ; 80A185 68          
     PHY                              ; 80A186 5a          
-    JSL L_85E33C                     ; 80A187 22 3c e3 85 
+    JSL StartSpecialEffect           ; 80A187 22 3c e3 85 
     PLY                              ; 80A18B 7a          
     LDA #$0003                       ; 80A18C a9 03 00    
     STA $089E,Y                      ; 80A18F 99 9e 08    
@@ -4217,7 +4222,7 @@ L_80A1B2:
     STA $0AB0                        ; 80A1B2 8d b0 0a    
     PEA $0010                        ; 80A1B5 f4 10 00    
     PEA $0000                        ; 80A1B8 f4 00 00    
-    JSL L_85BC0B                     ; 80A1BB 22 0b bc 85 
+    JSL AddScore                     ; 80A1BB 22 0b bc 85 
     PLA                              ; 80A1BF 68          
     PLA                              ; 80A1C0 68          
     LDA #$FFFB                       ; 80A1C1 a9 fb ff    
@@ -4234,9 +4239,9 @@ L_80A1D8:
     JSL L_80E099                     ; 80A1DA 22 99 e0 80 
     LDA #$E600                       ; 80A1DE a9 00 e6    
     STA $085E,Y                      ; 80A1E1 99 5e 08    
-    JSR L_80A2E4                     ; 80A1E4 20 e4 a2    
+    JSR CountColors                  ; 80A1E4 20 e4 a2    
     STZ $B6                          ; 80A1E7 64 b6       
-    JSR L_80A230                     ; 80A1E9 20 30 a2    
+    JSR FindAdjacentSpecial          ; 80A1E9 20 30 a2    
     BCC L_80A229                     ; 80A1EC 90 3b       
     LDA $0896,Y                      ; 80A1EE b9 96 08    
     CMP #$0009                       ; 80A1F1 c9 09 00    
@@ -4247,7 +4252,7 @@ L_80A1D8:
     JSR L_80A85A                     ; 80A1FC 20 5a a8    
     PLA                              ; 80A1FF 68          
     PHY                              ; 80A200 5a          
-    JSL L_85E33C                     ; 80A201 22 3c e3 85 
+    JSL StartSpecialEffect           ; 80A201 22 3c e3 85 
     PLY                              ; 80A205 7a          
     LDA #$0005                       ; 80A206 a9 05 00    
     STA $089E,Y                      ; 80A209 99 9e 08    
@@ -4269,7 +4274,8 @@ L_80A229:
     LDA #$0007                       ; 80A229 a9 07 00    
     STA $0852,Y                      ; 80A22C 99 52 08    
     RTS                              ; 80A22F 60          
-L_80A230:
+; first neighbor holding 9 fire, A thunder, B water, C boss
+FindAdjacentSpecial:
     TYA                              ; 80A230 98          
     LSR A                            ; 80A231 4a          
     XBA                              ; 80A232 eb          
@@ -4292,7 +4298,7 @@ L_80A230:
     DEC A                            ; 80A254 3a          
     PHA                              ; 80A255 48          
     PEI ($B2)                        ; 80A256 d4 b2       
-    JSR L_80A2A8                     ; 80A258 20 a8 a2    
+    JSR CheckNeighbor                ; 80A258 20 a8 a2    
     PLA                              ; 80A25B 68          
     PLA                              ; 80A25C 68          
     BCS L_80A2A7                     ; 80A25D b0 48       
@@ -4301,7 +4307,7 @@ L_80A230:
     INC A                            ; 80A262 1a          
     PHA                              ; 80A263 48          
     PEI ($B2)                        ; 80A264 d4 b2       
-    JSR L_80A2A8                     ; 80A266 20 a8 a2    
+    JSR CheckNeighbor                ; 80A266 20 a8 a2    
     PLA                              ; 80A269 68          
     PLA                              ; 80A26A 68          
     BCS L_80A2A7                     ; 80A26B b0 3a       
@@ -4311,7 +4317,7 @@ L_80A230:
     LDA $B2                          ; 80A271 a5 b2       
     DEC A                            ; 80A273 3a          
     PHA                              ; 80A274 48          
-    JSR L_80A2A8                     ; 80A275 20 a8 a2    
+    JSR CheckNeighbor                ; 80A275 20 a8 a2    
     PLA                              ; 80A278 68          
     PLA                              ; 80A279 68          
     BCS L_80A2A7                     ; 80A27A b0 2b       
@@ -4321,7 +4327,7 @@ L_80A230:
     LDA $B2                          ; 80A280 a5 b2       
     DEC A                            ; 80A282 3a          
     PHA                              ; 80A283 48          
-    JSR L_80A2A8                     ; 80A284 20 a8 a2    
+    JSR CheckNeighbor                ; 80A284 20 a8 a2    
     PLA                              ; 80A287 68          
     PLA                              ; 80A288 68          
     BCS L_80A2A7                     ; 80A289 b0 1c       
@@ -4331,7 +4337,7 @@ L_80A230:
     LDA $B2                          ; 80A28F a5 b2       
     INC A                            ; 80A291 1a          
     PHA                              ; 80A292 48          
-    JSR L_80A2A8                     ; 80A293 20 a8 a2    
+    JSR CheckNeighbor                ; 80A293 20 a8 a2    
     PLA                              ; 80A296 68          
     PLA                              ; 80A297 68          
     BCS L_80A2A7                     ; 80A298 b0 0d       
@@ -4341,12 +4347,12 @@ L_80A230:
     LDA $B2                          ; 80A29E a5 b2       
     INC A                            ; 80A2A0 1a          
     PHA                              ; 80A2A1 48          
-    JSR L_80A2A8                     ; 80A2A2 20 a8 a2    
+    JSR CheckNeighbor                ; 80A2A2 20 a8 a2    
     PLA                              ; 80A2A5 68          
     PLA                              ; 80A2A6 68          
 L_80A2A7:
     RTS                              ; 80A2A7 60          
-L_80A2A8:
+CheckNeighbor:
     LDA $05,S                        ; 80A2A8 a3 05       
     BMI L_80A2E2                     ; 80A2AA 30 36       
     CMP #$000F                       ; 80A2AC c9 0f 00    
@@ -4380,7 +4386,8 @@ L_80A2D9:
 L_80A2E2:
     CLC                              ; 80A2E2 18          
     RTS                              ; 80A2E3 60          
-L_80A2E4:
+; balls per color on the board -> $097A (8 words)
+CountColors:
     PHY                              ; 80A2E4 5a          
     STZ $097A                        ; 80A2E5 9c 7a 09    
     STZ $097C                        ; 80A2E8 9c 7c 09    
@@ -4434,12 +4441,12 @@ L_80A330:
     PLA                              ; 80A347 68          
     STA $B4                          ; 80A348 85 b4       
     JSL L_80E099                     ; 80A34A 22 99 e0 80 
-    JSL L_80DE74                     ; 80A34E 22 74 de 80 
+    JSL SpawnBallSprite              ; 80A34E 22 74 de 80 
     STZ $B4                          ; 80A352 64 b4       
     PHY                              ; 80A354 5a          
     TYX                              ; 80A355 bb          
     DEC $08A2,X                      ; 80A356 de a2 08    
-    JSL L_808744                     ; 80A359 22 44 87 80 
+    JSL RedrawCell                   ; 80A359 22 44 87 80 
     PLY                              ; 80A35D 7a          
     LDA $08EA,Y                      ; 80A35E b9 ea 08    
     INC A                            ; 80A361 1a          
@@ -4475,7 +4482,7 @@ State14_S14:
     PHY                              ; 80A397 5a          
     STX $B0                          ; 80A398 86 b0       
     STA $B2                          ; 80A39A 85 b2       
-    JSL CountMatchGroup              ; 80A39C 22 66 d4 80 
+    JSL CountMatchGroup              ; 80A39C 22 66 d4 80   match check after a special, from the landing cell
     PLY                              ; 80A3A0 7a          
     LDA $B4                          ; 80A3A1 a5 b4       
     CMP #$0003                       ; 80A3A3 c9 03 00    
@@ -4578,7 +4585,7 @@ State08_S08:
     LDA $03,S                        ; 80A479 a3 03       
     STA $B4                          ; 80A47B 85 b4       
     PHY                              ; 80A47D 5a          
-    JSL L_808744                     ; 80A47E 22 44 87 80 
+    JSL RedrawCell                   ; 80A47E 22 44 87 80 
     PLY                              ; 80A482 7a          
     LDA $0822                        ; 80A483 ad 22 08    
     LSR A                            ; 80A486 4a          
@@ -4827,7 +4834,7 @@ L_80A671:
     JSR L_80A85A                     ; 80A681 20 5a a8    
     PLA                              ; 80A684 68          
     STA $B4                          ; 80A685 85 b4       
-    JSL L_808744                     ; 80A687 22 44 87 80 
+    JSL RedrawCell                   ; 80A687 22 44 87 80 
     PLY                              ; 80A68B 7a          
     TYA                              ; 80A68C 98          
     LSR A                            ; 80A68D 4a          
@@ -4924,13 +4931,13 @@ L_80A733:
     STA $B4                          ; 80A74C 85 b4       
     JSL L_85E902                     ; 80A74E 22 02 e9 85 
     JSL L_80E099                     ; 80A752 22 99 e0 80 
-    JSL L_80DE74                     ; 80A756 22 74 de 80 
+    JSL SpawnBallSprite              ; 80A756 22 74 de 80 
     STZ $B4                          ; 80A75A 64 b4       
     PHY                              ; 80A75C 5a          
     TYX                              ; 80A75D bb          
     DEC $08A2,X                      ; 80A75E de a2 08    
     JSL L_85E8B5                     ; 80A761 22 b5 e8 85 
-    JSL L_808744                     ; 80A765 22 44 87 80 
+    JSL RedrawCell                   ; 80A765 22 44 87 80 
     PLY                              ; 80A769 7a          
     LDA $08EA,Y                      ; 80A76A b9 ea 08    
     INC A                            ; 80A76D 1a          
@@ -5007,7 +5014,7 @@ L_80A7E4:
     DEC $08A2,X                      ; 80A7FF de a2 08    
     JSL L_85E8B5                     ; 80A802 22 b5 e8 85 
     INC $0896,X                      ; 80A806 fe 96 08    
-    JSL L_808744                     ; 80A809 22 44 87 80 
+    JSL RedrawCell                   ; 80A809 22 44 87 80 
     PLY                              ; 80A80D 7a          
     JSR L_80AB62                     ; 80A80E 20 62 ab    
     PLX                              ; 80A811 fa          
@@ -5205,7 +5212,7 @@ L_80A95A:
     JSL L_80DD7D                     ; 80A96B 22 7d dd 80 
     LDA $B6                          ; 80A96F a5 b6       
     BNE L_80A979                     ; 80A971 d0 06       
-    JSL L_808744                     ; 80A973 22 44 87 80 
+    JSL RedrawCell                   ; 80A973 22 44 87 80 
     BRA L_80A97C                     ; 80A977 80 03       
 L_80A979:
     JSR L_80A9EA                     ; 80A979 20 ea a9    
@@ -5316,7 +5323,7 @@ L_80AA5B:
     PHA                              ; 80AA79 48          
     PHY                              ; 80AA7A 5a          
     PHX                              ; 80AA7B da          
-    JSL L_808744                     ; 80AA7C 22 44 87 80 
+    JSL RedrawCell                   ; 80AA7C 22 44 87 80 
     PLX                              ; 80AA80 fa          
     PLY                              ; 80AA81 7a          
     PLA                              ; 80AA82 68          
@@ -5359,7 +5366,7 @@ L_80AAA6:
     PHA                              ; 80AAC4 48          
     PHY                              ; 80AAC5 5a          
     PHX                              ; 80AAC6 da          
-    JSL L_808744                     ; 80AAC7 22 44 87 80 
+    JSL RedrawCell                   ; 80AAC7 22 44 87 80 
     PLX                              ; 80AACB fa          
     PLY                              ; 80AACC 7a          
     PLA                              ; 80AACD 68          
@@ -6026,7 +6033,7 @@ L_80BCA6:
     JSL L_80DDE7                     ; 80BCAA 22 e7 dd 80  ?
     JSL L_80E0E8                     ; 80BCAE 22 e8 e0 80  ?
     JSL L_80FCA3                     ; 80BCB2 22 a3 fc 80  ?
-    JSL L_85E478                     ; 80BCB6 22 78 e4 85  ?
+    JSL RunSpecialEffect             ; 80BCB6 22 78 e4 85  ?
     JSL L_80DF3F                     ; 80BCBA 22 3f df 80  ?
     JSL L_80E10F                     ; 80BCBE 22 0f e1 80  ?
     JSL L_80FD71                     ; 80BCC2 22 71 fd 80  ?
@@ -8832,7 +8839,7 @@ L_80D816:
     LDA $80D9DD,X                    ; 80D837 bf dd d9 80 
     STA $B2                          ; 80D83B 85 b2       
     PHY                              ; 80D83D 5a          
-    JSL L_808744                     ; 80D83E 22 44 87 80 
+    JSL RedrawCell                   ; 80D83E 22 44 87 80 
     PHB                              ; 80D842 8b          
     JSL L_808622                     ; 80D843 22 22 86 80 
     PLB                              ; 80D847 ab          
@@ -8913,7 +8920,7 @@ L_80D892:
     STA $B2                          ; 80D8CB 85 b2       
     PHY                              ; 80D8CD 5a          
     PEI ($B6)                        ; 80D8CE d4 b6       
-    JSL L_808744                     ; 80D8D0 22 44 87 80 
+    JSL RedrawCell                   ; 80D8D0 22 44 87 80 
     PLA                              ; 80D8D4 68          
     STA $B4                          ; 80D8D5 85 b4       
     PHB                              ; 80D8D7 8b          
@@ -8930,7 +8937,7 @@ L_80D892:
     LDA $D9DD,X                      ; 80D8EE bd dd d9    
     STA $B2                          ; 80D8F1 85 b2       
     PHY                              ; 80D8F3 5a          
-    JSL L_808744                     ; 80D8F4 22 44 87 80 
+    JSL RedrawCell                   ; 80D8F4 22 44 87 80 
     PHB                              ; 80D8F8 8b          
     JSL L_808622                     ; 80D8F9 22 22 86 80 
     PLB                              ; 80D8FD ab          
@@ -8958,7 +8965,7 @@ L_80D900:
     LDA $D9DD,X                      ; 80D925 bd dd d9    
     STA $B2                          ; 80D928 85 b2       
     PHY                              ; 80D92A 5a          
-    JSL L_808744                     ; 80D92B 22 44 87 80 
+    JSL RedrawCell                   ; 80D92B 22 44 87 80 
     PHB                              ; 80D92F 8b          
     JSL L_808622                     ; 80D930 22 22 86 80 
     PLB                              ; 80D934 ab          
@@ -9349,7 +9356,8 @@ L_80DE68:
     SBC #$0800                       ; 80DE6C e9 00 08     ?
     STA $D700,Y                      ; 80DE6F 99 00 d7     ?
     BRA L_80DE28                     ; 80DE72 80 b4        ?
-L_80DE74:
+; uses a free slot in $7F:F100, drops the sprite if none
+SpawnBallSprite:
     PHX                              ; 80DE74 da          
     PHY                              ; 80DE75 5a          
     PHP                              ; 80DE76 08          
@@ -10837,7 +10845,7 @@ L_80F013:
     PHA                              ; 80F044 48           ?
     LDA $B0                          ; 80F045 a5 b0        ?
     PHA                              ; 80F047 48           ?
-    JSL L_85BC0B                     ; 80F048 22 0b bc 85  ?
+    JSL AddScore                     ; 80F048 22 0b bc 85  ?
     PLA                              ; 80F04C 68           ?
     PLA                              ; 80F04D 68           ?
     LDX #$0008                       ; 80F04E a2 08 00     ?
@@ -11224,9 +11232,9 @@ L_80F347:
     PLA                              ; 80F376 68           ?
     STA $B4                          ; 80F377 85 b4        ?
     JSL L_80E099                     ; 80F379 22 99 e0 80  ?
-    JSL L_80DE74                     ; 80F37D 22 74 de 80  ?
+    JSL SpawnBallSprite              ; 80F37D 22 74 de 80  ?
     STZ $B4                          ; 80F381 64 b4        ?
-    JSL L_808744                     ; 80F383 22 44 87 80  ?
+    JSL RedrawCell                   ; 80F383 22 44 87 80  ?
     BRA L_80F39F                     ; 80F387 80 16        ?
 L_80F389:
     PLA                              ; 80F389 68           ?
@@ -11237,7 +11245,7 @@ L_80F389:
     JSL L_80A856                     ; 80F394 22 56 a8 80  ?
     PLA                              ; 80F398 68           ?
     STA $B4                          ; 80F399 85 b4        ?
-    JSL L_808744                     ; 80F39B 22 44 87 80  ?
+    JSL RedrawCell                   ; 80F39B 22 44 87 80  ?
 L_80F39F:
     RTS                              ; 80F39F 60           ?
 L_80F3A0:
@@ -11458,7 +11466,7 @@ L_80F541:
     JSL L_85DEE3                     ; 80F549 22 e3 de 85  ?
     JSL L_80DDE7                     ; 80F54D 22 e7 dd 80  ?
     JSL L_80E0E8                     ; 80F551 22 e8 e0 80  ?
-    JSL L_85E478                     ; 80F555 22 78 e4 85  ?
+    JSL RunSpecialEffect             ; 80F555 22 78 e4 85  ?
     JSL L_80DF3F                     ; 80F559 22 3f df 80  ?
     JSL L_80E10F                     ; 80F55D 22 0f e1 80  ?
     JSL L_80F5E9                     ; 80F561 22 e9 f5 80  ?
@@ -12936,18 +12944,18 @@ L_858491:
     PLP                              ; 8584A3 28          
     RTL                              ; 8584A4 6b          
 L_8584A5:
-    PHP                              ; 8584A5 08           ?
-    REP #$30                         ; 8584A6 c2 30        ?
-    PHY                              ; 8584A8 5a           ?
-    PHX                              ; 8584A9 da           ?
-    PHA                              ; 8584AA 48           ?
-    PHB                              ; 8584AB 8b           ?
-    REP #$30                         ; 8584AC c2 30        ?
-    LDA $0390                        ; 8584AE ad 90 03     ?
-    ASL A                            ; 8584B1 0a           ?
-    TAX                              ; 8584B2 aa           ?
-    TSC                              ; 8584B3 3b           ?
-    STA $0392,X                      ; 8584B4 9d 92 03     ?
+    PHP                              ; 8584A5 08          
+    REP #$30                         ; 8584A6 c2 30       
+    PHY                              ; 8584A8 5a          
+    PHX                              ; 8584A9 da          
+    PHA                              ; 8584AA 48          
+    PHB                              ; 8584AB 8b          
+    REP #$30                         ; 8584AC c2 30       
+    LDA $0390                        ; 8584AE ad 90 03    
+    ASL A                            ; 8584B1 0a          
+    TAX                              ; 8584B2 aa          
+    TSC                              ; 8584B3 3b          
+    STA $0392,X                      ; 8584B4 9d 92 03    
 L_8584B7:
     INC $0390                        ; 8584B7 ee 90 03    
     LDA #$0008                       ; 8584BA a9 08 00    
@@ -13469,7 +13477,8 @@ L_85BBF8:
 L_85BC09:
     PLA                              ; 85BC09 68           ?
     RTS                              ; 85BC0A 60           ?
-L_85BC0B:
+; BCD, capped
+AddScore:
     PHY                              ; 85BC0B 5a          
     PHP                              ; 85BC0C 08          
     PHB                              ; 85BC0D 8b          
@@ -14841,7 +14850,8 @@ L_85E331:
     DEX                              ; 85E338 ca           ?
     BNE L_85E331                     ; 85E339 d0 f6        ?
     RTS                              ; 85E33B 60           ?
-L_85E33C:
+; A = special type; skipped in 2P
+StartSpecialEffect:
     PHP                              ; 85E33C 08          
     PHB                              ; 85E33D 8b          
     PHK                              ; 85E33E 4b          
@@ -14880,11 +14890,11 @@ L_85E33C:
     PLA                              ; 85E389 68          
     STA $0A18                        ; 85E38A 8d 18 0a    
     CMP #$0009                       ; 85E38D c9 09 00    
-    BEQ L_85E3A6                     ; 85E390 f0 14       
+    BEQ Fire_Setup                   ; 85E390 f0 14       
     CMP #$000A                       ; 85E392 c9 0a 00    
-    BEQ L_85E3CA                     ; 85E395 f0 33       
+    BEQ Thunder_Setup                ; 85E395 f0 33       
     CMP #$000B                       ; 85E397 c9 0b 00    
-    BEQ L_85E40D                     ; 85E39A f0 71       
+    BEQ Water_Setup                  ; 85E39A f0 71       
     STZ $0A18                        ; 85E39C 9c 18 0a    
 L_85E39F:
     PLB                              ; 85E39F ab          
@@ -14895,7 +14905,8 @@ L_85E3A2:
     PLB                              ; 85E3A3 ab          
     PLP                              ; 85E3A4 28          
     RTL                              ; 85E3A5 6b          
-L_85E3A6:
+; effect script $E7AB
+Fire_Setup:
     PHA                              ; 85E3A6 48          
     LDA #$0015                       ; 85E3A7 a9 15 00    
     JSR L_85E456                     ; 85E3AA 20 56 e4    
@@ -14910,7 +14921,8 @@ L_85E3A6:
     STZ $0A38                        ; 85E3C2 9c 38 0a    
     STZ $0A3A                        ; 85E3C5 9c 3a 0a    
     BRA L_85E43F                     ; 85E3C8 80 75       
-L_85E3CA:
+; script $E7E3 (bolt goes right) or $E80F (left)
+Thunder_Setup:
     PHA                              ; 85E3CA 48          
     LDA #$0016                       ; 85E3CB a9 16 00    
     JSR L_85E456                     ; 85E3CE 20 56 e4    
@@ -14927,7 +14939,7 @@ L_85E3CA:
     STZ $0A3A                        ; 85E3EA 9c 3a 0a    
     PHY                              ; 85E3ED 5a          
     LDY $0822                        ; 85E3EE ac 22 08    
-    LDA $08BE,Y                      ; 85E3F1 b9 be 08    
+    LDA $08BE,Y                      ; 85E3F1 b9 be 08      thunder direction from bit 6 of $08BE (aim)
     PLY                              ; 85E3F4 7a          
     AND #$0040                       ; 85E3F5 29 40 00    
     STA $0A28                        ; 85E3F8 8d 28 0a    
@@ -14939,7 +14951,8 @@ L_85E405:
     LDA #$E80F                       ; 85E405 a9 0f e8    
     STA $0A3C                        ; 85E408 8d 3c 0a    
     BRA L_85E43F                     ; 85E40B 80 32       
-L_85E40D:
+; script $E83B; picks the new color
+Water_Setup:
     PHA                              ; 85E40D 48          
     LDA #$0017                       ; 85E40E a9 17 00    
     JSR L_85E456                     ; 85E411 20 56 e4    
@@ -14957,7 +14970,7 @@ L_85E40D:
     LDA #$E83B                       ; 85E430 a9 3b e8    
     STA $0A3C                        ; 85E433 8d 3c 0a    
     STZ $0A38                        ; 85E436 9c 38 0a    
-    JSR L_85E6E7                     ; 85E439 20 e7 e6    
+    JSR WaterPickColor               ; 85E439 20 e7 e6      color for water ball
     STA $0A3A                        ; 85E43C 8d 3a 0a    
 L_85E43F:
     LDA $0A1A                        ; 85E43F ad 1a 0a    
@@ -14989,232 +15002,234 @@ L_85E456:
     PLA                              ; 85E474 68          
     STA $B0                          ; 85E475 85 b0       
     RTS                              ; 85E477 60          
-L_85E478:
-    PHP                              ; 85E478 08           ?
-    PHB                              ; 85E479 8b           ?
-    PHK                              ; 85E47A 4b           ?
-    PLB                              ; 85E47B ab           ?
-    REP #$30                         ; 85E47C c2 30        ?
-    LDA $0824                        ; 85E47E ad 24 08     ?
-    BNE L_85E49D                     ; 85E481 d0 1a        ?
-    LDA $0A18                        ; 85E483 ad 18 0a     ?
-    BEQ L_85E49D                     ; 85E486 f0 15        ?
-    JSR L_85E572                     ; 85E488 20 72 e5     ?
-    CMP #$0009                       ; 85E48B c9 09 00     ?
-    BEQ L_85E4A0                     ; 85E48E f0 10        ?
-    CMP #$000A                       ; 85E490 c9 0a 00     ?
-    BEQ L_85E4CB                     ; 85E493 f0 36        ?
-    CMP #$000B                       ; 85E495 c9 0b 00     ?
-    BNE L_85E49D                     ; 85E498 d0 03        ?
-    JMP L_85E523                     ; 85E49A 4c 23 e5     ?
+; steps the effect script at $0A3C
+RunSpecialEffect:
+    PHP                              ; 85E478 08          
+    PHB                              ; 85E479 8b          
+    PHK                              ; 85E47A 4b          
+    PLB                              ; 85E47B ab          
+    REP #$30                         ; 85E47C c2 30       
+    LDA $0824                        ; 85E47E ad 24 08    
+    BNE L_85E49D                     ; 85E481 d0 1a       
+    LDA $0A18                        ; 85E483 ad 18 0a    
+    BEQ L_85E49D                     ; 85E486 f0 15       
+    JSR Effect_ApplyCell             ; 85E488 20 72 e5    
+    CMP #$0009                       ; 85E48B c9 09 00    
+    BEQ Fire_Animate                 ; 85E48E f0 10       
+    CMP #$000A                       ; 85E490 c9 0a 00    
+    BEQ Thunder_Animate              ; 85E493 f0 36       
+    CMP #$000B                       ; 85E495 c9 0b 00    
+    BNE L_85E49D                     ; 85E498 d0 03       
+    JMP Water_Animate                ; 85E49A 4c 23 e5    
 L_85E49D:
-    PLB                              ; 85E49D ab           ?
-    PLP                              ; 85E49E 28           ?
-    RTL                              ; 85E49F 6b           ?
-L_85E4A0:
-    LDA $0A20                        ; 85E4A0 ad 20 0a     ?
-    BNE L_85E4C5                     ; 85E4A3 d0 20        ?
-    LDY $0A1E                        ; 85E4A5 ac 1e 0a     ?
-    LDA $E70B,Y                      ; 85E4A8 b9 0b e7     ?
-    BNE L_85E4B2                     ; 85E4AB d0 05        ?
-    STZ $0A18                        ; 85E4AD 9c 18 0a     ?
-    BRA L_85E49D                     ; 85E4B0 80 eb        ?
+    PLB                              ; 85E49D ab          
+    PLP                              ; 85E49E 28          
+    RTL                              ; 85E49F 6b          
+Fire_Animate:
+    LDA $0A20                        ; 85E4A0 ad 20 0a    
+    BNE L_85E4C5                     ; 85E4A3 d0 20       
+    LDY $0A1E                        ; 85E4A5 ac 1e 0a    
+    LDA $E70B,Y                      ; 85E4A8 b9 0b e7    
+    BNE L_85E4B2                     ; 85E4AB d0 05       
+    STZ $0A18                        ; 85E4AD 9c 18 0a    
+    BRA L_85E49D                     ; 85E4B0 80 eb       
 L_85E4B2:
-    DEC A                            ; 85E4B2 3a           ?
-    ASL A                            ; 85E4B3 0a           ?
-    TAX                              ; 85E4B4 aa           ?
-    LDA $E725,X                      ; 85E4B5 bd 25 e7     ?
-    STA $0A22                        ; 85E4B8 8d 22 0a     ?
-    INY                              ; 85E4BB c8           ?
-    INY                              ; 85E4BC c8           ?
-    LDA $E70B,Y                      ; 85E4BD b9 0b e7     ?
-    INY                              ; 85E4C0 c8           ?
-    INY                              ; 85E4C1 c8           ?
-    STY $0A1E                        ; 85E4C2 8c 1e 0a     ?
+    DEC A                            ; 85E4B2 3a          
+    ASL A                            ; 85E4B3 0a          
+    TAX                              ; 85E4B4 aa          
+    LDA $E725,X                      ; 85E4B5 bd 25 e7    
+    STA $0A22                        ; 85E4B8 8d 22 0a    
+    INY                              ; 85E4BB c8          
+    INY                              ; 85E4BC c8          
+    LDA $E70B,Y                      ; 85E4BD b9 0b e7    
+    INY                              ; 85E4C0 c8          
+    INY                              ; 85E4C1 c8          
+    STY $0A1E                        ; 85E4C2 8c 1e 0a    
 L_85E4C5:
-    DEC A                            ; 85E4C5 3a           ?
-    STA $0A20                        ; 85E4C6 8d 20 0a     ?
-    BRA L_85E49D                     ; 85E4C9 80 d2        ?
-L_85E4CB:
-    LDA $0A20                        ; 85E4CB ad 20 0a     ?
-    BNE L_85E4EE                     ; 85E4CE d0 1e        ?
-    LDY $0A1E                        ; 85E4D0 ac 1e 0a     ?
+    DEC A                            ; 85E4C5 3a          
+    STA $0A20                        ; 85E4C6 8d 20 0a    
+    BRA L_85E49D                     ; 85E4C9 80 d2       
+Thunder_Animate:
+    LDA $0A20                        ; 85E4CB ad 20 0a    
+    BNE L_85E4EE                     ; 85E4CE d0 1e       
+    LDY $0A1E                        ; 85E4D0 ac 1e 0a    
 L_85E4D3:
-    LDA $E791,Y                      ; 85E4D3 b9 91 e7     ?
-    BNE L_85E4DB                     ; 85E4D6 d0 03        ?
-    TAY                              ; 85E4D8 a8           ?
-    BRA L_85E4D3                     ; 85E4D9 80 f8        ?
+    LDA $E791,Y                      ; 85E4D3 b9 91 e7    
+    BNE L_85E4DB                     ; 85E4D6 d0 03       
+    TAY                              ; 85E4D8 a8          
+    BRA L_85E4D3                     ; 85E4D9 80 f8       
 L_85E4DB:
-    DEC A                            ; 85E4DB 3a           ?
-    ASL A                            ; 85E4DC 0a           ?
-    TAX                              ; 85E4DD aa           ?
-    LDA $E79B,X                      ; 85E4DE bd 9b e7     ?
-    STA $0A22                        ; 85E4E1 8d 22 0a     ?
-    INY                              ; 85E4E4 c8           ?
-    INY                              ; 85E4E5 c8           ?
-    LDA $E791,Y                      ; 85E4E6 b9 91 e7     ?
-    INY                              ; 85E4E9 c8           ?
-    INY                              ; 85E4EA c8           ?
-    STY $0A1E                        ; 85E4EB 8c 1e 0a     ?
+    DEC A                            ; 85E4DB 3a          
+    ASL A                            ; 85E4DC 0a          
+    TAX                              ; 85E4DD aa          
+    LDA $E79B,X                      ; 85E4DE bd 9b e7    
+    STA $0A22                        ; 85E4E1 8d 22 0a    
+    INY                              ; 85E4E4 c8          
+    INY                              ; 85E4E5 c8          
+    LDA $E791,Y                      ; 85E4E6 b9 91 e7    
+    INY                              ; 85E4E9 c8          
+    INY                              ; 85E4EA c8          
+    STY $0A1E                        ; 85E4EB 8c 1e 0a    
 L_85E4EE:
-    DEC A                            ; 85E4EE 3a           ?
-    STA $0A20                        ; 85E4EF 8d 20 0a     ?
-    LDA $0A24                        ; 85E4F2 ad 24 0a     ?
-    AND #$FF00                       ; 85E4F5 29 00 ff     ?
-    STA $B0                          ; 85E4F8 85 b0        ?
-    LDA $0A24                        ; 85E4FA ad 24 0a     ?
-    AND #$00FF                       ; 85E4FD 29 ff 00     ?
-    LDY $0A28                        ; 85E500 ac 28 0a     ?
-    BEQ L_85E511                     ; 85E503 f0 0c        ?
-    DEC A                            ; 85E505 3a           ?
-    DEC A                            ; 85E506 3a           ?
-    CMP #$0000                       ; 85E507 c9 00 00     ?
-    BPL L_85E51B                     ; 85E50A 10 0f        ?
-    STZ $0A18                        ; 85E50C 9c 18 0a     ?
-    BRA L_85E51B                     ; 85E50F 80 0a        ?
+    DEC A                            ; 85E4EE 3a          
+    STA $0A20                        ; 85E4EF 8d 20 0a    
+    LDA $0A24                        ; 85E4F2 ad 24 0a    
+    AND #$FF00                       ; 85E4F5 29 00 ff    
+    STA $B0                          ; 85E4F8 85 b0       
+    LDA $0A24                        ; 85E4FA ad 24 0a    
+    AND #$00FF                       ; 85E4FD 29 ff 00    
+    LDY $0A28                        ; 85E500 ac 28 0a    
+    BEQ L_85E511                     ; 85E503 f0 0c       
+    DEC A                            ; 85E505 3a          
+    DEC A                            ; 85E506 3a          
+    CMP #$0000                       ; 85E507 c9 00 00    
+    BPL L_85E51B                     ; 85E50A 10 0f       
+    STZ $0A18                        ; 85E50C 9c 18 0a    
+    BRA L_85E51B                     ; 85E50F 80 0a       
 L_85E511:
-    INC A                            ; 85E511 1a           ?
-    INC A                            ; 85E512 1a           ?
-    CMP #$00F0                       ; 85E513 c9 f0 00     ?
-    BMI L_85E51B                     ; 85E516 30 03        ?
-    STZ $0A18                        ; 85E518 9c 18 0a     ?
+    INC A                            ; 85E511 1a          
+    INC A                            ; 85E512 1a          
+    CMP #$00F0                       ; 85E513 c9 f0 00    
+    BMI L_85E51B                     ; 85E516 30 03       
+    STZ $0A18                        ; 85E518 9c 18 0a    
 L_85E51B:
-    ORA $B0                          ; 85E51B 05 b0        ?
-    STA $0A24                        ; 85E51D 8d 24 0a     ?
-    JMP L_85E49D                     ; 85E520 4c 9d e4     ?
-L_85E523:
-    LDA $0A20                        ; 85E523 ad 20 0a     ?
-    INC A                            ; 85E526 1a           ?
-    CMP #$0002                       ; 85E527 c9 02 00     ?
-    BNE L_85E552                     ; 85E52A d0 26        ?
-    LDA $0A1E                        ; 85E52C ad 1e 0a     ?
-    CMP #$000E                       ; 85E52F c9 0e 00     ?
-    BCS L_85E53A                     ; 85E532 b0 06        ?
-    INC A                            ; 85E534 1a           ?
-    STA $0A1E                        ; 85E535 8d 1e 0a     ?
-    BRA L_85E54F                     ; 85E538 80 15        ?
+    ORA $B0                          ; 85E51B 05 b0       
+    STA $0A24                        ; 85E51D 8d 24 0a    
+    JMP L_85E49D                     ; 85E520 4c 9d e4    
+Water_Animate:
+    LDA $0A20                        ; 85E523 ad 20 0a    
+    INC A                            ; 85E526 1a          
+    CMP #$0002                       ; 85E527 c9 02 00    
+    BNE L_85E552                     ; 85E52A d0 26       
+    LDA $0A1E                        ; 85E52C ad 1e 0a    
+    CMP #$000E                       ; 85E52F c9 0e 00    
+    BCS L_85E53A                     ; 85E532 b0 06       
+    INC A                            ; 85E534 1a          
+    STA $0A1E                        ; 85E535 8d 1e 0a    
+    BRA L_85E54F                     ; 85E538 80 15       
 L_85E53A:
-    CLC                              ; 85E53A 18           ?
-    LDA #$0800                       ; 85E53B a9 00 08     ?
-    ADC $0A24                        ; 85E53E 6d 24 0a     ?
-    STA $0A24                        ; 85E541 8d 24 0a     ?
-    CMP #$E000                       ; 85E544 c9 00 e0     ?
-    BCC L_85E54F                     ; 85E547 90 06        ?
-    STZ $0A18                        ; 85E549 9c 18 0a     ?
-    JMP L_85E49D                     ; 85E54C 4c 9d e4     ?
+    CLC                              ; 85E53A 18          
+    LDA #$0800                       ; 85E53B a9 00 08    
+    ADC $0A24                        ; 85E53E 6d 24 0a    
+    STA $0A24                        ; 85E541 8d 24 0a    
+    CMP #$E000                       ; 85E544 c9 00 e0    
+    BCC L_85E54F                     ; 85E547 90 06       
+    STZ $0A18                        ; 85E549 9c 18 0a    
+    JMP L_85E49D                     ; 85E54C 4c 9d e4    
 L_85E54F:
-    LDA #$0000                       ; 85E54F a9 00 00     ?
+    LDA #$0000                       ; 85E54F a9 00 00    
 L_85E552:
-    STA $0A20                        ; 85E552 8d 20 0a     ?
-    LDA $0A22                        ; 85E555 ad 22 0a     ?
-    INC A                            ; 85E558 1a           ?
-    CMP #$0003                       ; 85E559 c9 03 00     ?
-    BNE L_85E56A                     ; 85E55C d0 0c        ?
-    LDA $0A26                        ; 85E55E ad 26 0a     ?
-    EOR #$4000                       ; 85E561 49 00 40     ?
-    STA $0A26                        ; 85E564 8d 26 0a     ?
-    LDA #$0000                       ; 85E567 a9 00 00     ?
+    STA $0A20                        ; 85E552 8d 20 0a    
+    LDA $0A22                        ; 85E555 ad 22 0a    
+    INC A                            ; 85E558 1a          
+    CMP #$0003                       ; 85E559 c9 03 00    
+    BNE L_85E56A                     ; 85E55C d0 0c       
+    LDA $0A26                        ; 85E55E ad 26 0a    
+    EOR #$4000                       ; 85E561 49 00 40    
+    STA $0A26                        ; 85E564 8d 26 0a    
+    LDA #$0000                       ; 85E567 a9 00 00    
 L_85E56A:
-    STA $0A22                        ; 85E56A 8d 22 0a     ?
-    JMP L_85E49D                     ; 85E56D 4c 9d e4     ?
+    STA $0A22                        ; 85E56A 8d 22 0a    
+    JMP L_85E49D                     ; 85E56D 4c 9d e4    
 L_85E570:
-    PLA                              ; 85E570 68           ?
-    RTS                              ; 85E571 60           ?
-L_85E572:
-    PHA                              ; 85E572 48           ?
-    LDA $0A2A                        ; 85E573 ad 2a 0a     ?
-    BEQ L_85E570                     ; 85E576 f0 f8        ?
-    DEC A                            ; 85E578 3a           ?
-    STA $0A2A                        ; 85E579 8d 2a 0a     ?
-    BNE L_85E570                     ; 85E57C d0 f2        ?
-    LDX $0A36                        ; 85E57E ae 36 0a     ?
-    LDA $7FD200,X                    ; 85E581 bf 00 d2 7f  ?
-    BEQ L_85E5D4                     ; 85E585 f0 4d        ?
-    BMI L_85E5D4                     ; 85E587 30 4b        ?
-    LDA $0A38                        ; 85E589 ad 38 0a     ?
-    BMI L_85E5D4                     ; 85E58C 30 46        ?
-    STA $B4                          ; 85E58E 85 b4        ?
-    LDA $0A2C                        ; 85E590 ad 2c 0a     ?
-    STA $B0                          ; 85E593 85 b0        ?
-    LDA $0A2E                        ; 85E595 ad 2e 0a     ?
-    STA $B2                          ; 85E598 85 b2        ?
-    LDY $0822                        ; 85E59A ac 22 08     ?
-    PHY                              ; 85E59D 5a           ?
-    JSL L_808744                     ; 85E59E 22 44 87 80  ?
-    PLY                              ; 85E5A2 7a           ?
-    LDX $0A36                        ; 85E5A3 ae 36 0a     ?
-    LDA $0A38                        ; 85E5A6 ad 38 0a     ?
-    STA $7FD200,X                    ; 85E5A9 9f 00 d2 7f  ?
-    PHA                              ; 85E5AD 48           ?
-    PHP                              ; 85E5AE 08           ?
-    BEQ L_85E5B6                     ; 85E5AF f0 05        ?
-    LDA #$0500                       ; 85E5B1 a9 00 05     ?
-    BRA L_85E5B9                     ; 85E5B4 80 03        ?
+    PLA                              ; 85E570 68          
+    RTS                              ; 85E571 60          
+; shared: fire/thunder write 0 (destroy), water writes the new color (recolor)
+Effect_ApplyCell:
+    PHA                              ; 85E572 48          
+    LDA $0A2A                        ; 85E573 ad 2a 0a    
+    BEQ L_85E570                     ; 85E576 f0 f8       
+    DEC A                            ; 85E578 3a          
+    STA $0A2A                        ; 85E579 8d 2a 0a    
+    BNE L_85E570                     ; 85E57C d0 f2       
+    LDX $0A36                        ; 85E57E ae 36 0a    
+    LDA $7FD200,X                    ; 85E581 bf 00 d2 7f 
+    BEQ L_85E5D4                     ; 85E585 f0 4d       
+    BMI L_85E5D4                     ; 85E587 30 4b       
+    LDA $0A38                        ; 85E589 ad 38 0a    
+    BMI L_85E5D4                     ; 85E58C 30 46       
+    STA $B4                          ; 85E58E 85 b4       
+    LDA $0A2C                        ; 85E590 ad 2c 0a    
+    STA $B0                          ; 85E593 85 b0       
+    LDA $0A2E                        ; 85E595 ad 2e 0a    
+    STA $B2                          ; 85E598 85 b2       
+    LDY $0822                        ; 85E59A ac 22 08    
+    PHY                              ; 85E59D 5a          
+    JSL RedrawCell                   ; 85E59E 22 44 87 80 
+    PLY                              ; 85E5A2 7a          
+    LDX $0A36                        ; 85E5A3 ae 36 0a    
+    LDA $0A38                        ; 85E5A6 ad 38 0a    
+    STA $7FD200,X                    ; 85E5A9 9f 00 d2 7f   effect writes cell (0 = destroy, else recolor)
+    PHA                              ; 85E5AD 48          
+    PHP                              ; 85E5AE 08          
+    BEQ L_85E5B6                     ; 85E5AF f0 05       
+    LDA #$0500                       ; 85E5B1 a9 00 05    
+    BRA L_85E5B9                     ; 85E5B4 80 03       
 L_85E5B6:
-    LDA #$0800                       ; 85E5B6 a9 00 08     ?
+    LDA #$0800                       ; 85E5B6 a9 00 08    
 L_85E5B9:
-    CPX $0A3E                        ; 85E5B9 ec 3e 0a     ?
-    BEQ L_85E5C8                     ; 85E5BC f0 0a        ?
-    PEA $0000                        ; 85E5BE f4 00 00     ?
-    PHA                              ; 85E5C1 48           ?
-    JSL L_85BC0B                     ; 85E5C2 22 0b bc 85  ?
-    PLA                              ; 85E5C6 68           ?
-    PLA                              ; 85E5C7 68           ?
+    CPX $0A3E                        ; 85E5B9 ec 3e 0a    
+    BEQ L_85E5C8                     ; 85E5BC f0 0a       
+    PEA $0000                        ; 85E5BE f4 00 00    
+    PHA                              ; 85E5C1 48          
+    JSL AddScore                     ; 85E5C2 22 0b bc 85 
+    PLA                              ; 85E5C6 68          
+    PLA                              ; 85E5C7 68          
 L_85E5C8:
-    PLP                              ; 85E5C8 28           ?
-    PLA                              ; 85E5C9 68           ?
-    BNE L_85E5D4                     ; 85E5CA d0 08        ?
-    TYX                              ; 85E5CC bb           ?
-    DEC $08A2,X                      ; 85E5CD de a2 08     ?
-    JSL L_85E8B5                     ; 85E5D0 22 b5 e8 85  ?
+    PLP                              ; 85E5C8 28          
+    PLA                              ; 85E5C9 68          
+    BNE L_85E5D4                     ; 85E5CA d0 08       
+    TYX                              ; 85E5CC bb          
+    DEC $08A2,X                      ; 85E5CD de a2 08    
+    JSL L_85E8B5                     ; 85E5D0 22 b5 e8 85 
 L_85E5D4:
-    LDY $0A3C                        ; 85E5D4 ac 3c 0a     ?
-    LDA $0000,Y                      ; 85E5D7 b9 00 00     ?
-    STA $0A2A                        ; 85E5DA 8d 2a 0a     ?
-    LDA $0002,Y                      ; 85E5DD b9 02 00     ?
-    ADC $0A30                        ; 85E5E0 6d 30 0a     ?
-    BMI L_85E628                     ; 85E5E3 30 43        ?
-    CMP #$000F                       ; 85E5E5 c9 0f 00     ?
-    BCS L_85E628                     ; 85E5E8 b0 3e        ?
-    STA $B0                          ; 85E5EA 85 b0        ?
-    LDA $0004,Y                      ; 85E5EC b9 04 00     ?
-    ADC $0A32                        ; 85E5EF 6d 32 0a     ?
-    BMI L_85E628                     ; 85E5F2 30 34        ?
-    CMP #$000E                       ; 85E5F4 c9 0e 00     ?
-    BCS L_85E628                     ; 85E5F7 b0 2f        ?
-    ASL A                            ; 85E5F9 0a           ?
-    ASL A                            ; 85E5FA 0a           ?
-    ASL A                            ; 85E5FB 0a           ?
-    ASL A                            ; 85E5FC 0a           ?
-    ORA $B0                          ; 85E5FD 05 b0        ?
-    STA $B0                          ; 85E5FF 85 b0        ?
-    LDA $0822                        ; 85E601 ad 22 08     ?
-    LSR A                            ; 85E604 4a           ?
-    XBA                              ; 85E605 eb           ?
-    ORA $B0                          ; 85E606 05 b0        ?
-    AND #$01FE                       ; 85E608 29 fe 01     ?
-    STA $0A36                        ; 85E60B 8d 36 0a     ?
-    PHY                              ; 85E60E 5a           ?
-    LDY $0822                        ; 85E60F ac 22 08     ?
-    STA $B4                          ; 85E612 85 b4        ?
-    JSL L_80A856                     ; 85E614 22 56 a8 80  ?
-    PLY                              ; 85E618 7a           ?
-    LDA $B0                          ; 85E619 a5 b0        ?
-    STA $0A2C                        ; 85E61B 8d 2c 0a     ?
-    LDA $B2                          ; 85E61E a5 b2        ?
-    STA $0A2E                        ; 85E620 8d 2e 0a     ?
-    LDA $0A3A                        ; 85E623 ad 3a 0a     ?
-    BRA L_85E62B                     ; 85E626 80 03        ?
+    LDY $0A3C                        ; 85E5D4 ac 3c 0a    
+    LDA $0000,Y                      ; 85E5D7 b9 00 00    
+    STA $0A2A                        ; 85E5DA 8d 2a 0a    
+    LDA $0002,Y                      ; 85E5DD b9 02 00    
+    ADC $0A30                        ; 85E5E0 6d 30 0a    
+    BMI L_85E628                     ; 85E5E3 30 43       
+    CMP #$000F                       ; 85E5E5 c9 0f 00    
+    BCS L_85E628                     ; 85E5E8 b0 3e       
+    STA $B0                          ; 85E5EA 85 b0       
+    LDA $0004,Y                      ; 85E5EC b9 04 00    
+    ADC $0A32                        ; 85E5EF 6d 32 0a    
+    BMI L_85E628                     ; 85E5F2 30 34       
+    CMP #$000E                       ; 85E5F4 c9 0e 00    
+    BCS L_85E628                     ; 85E5F7 b0 2f       
+    ASL A                            ; 85E5F9 0a          
+    ASL A                            ; 85E5FA 0a          
+    ASL A                            ; 85E5FB 0a          
+    ASL A                            ; 85E5FC 0a          
+    ORA $B0                          ; 85E5FD 05 b0       
+    STA $B0                          ; 85E5FF 85 b0       
+    LDA $0822                        ; 85E601 ad 22 08    
+    LSR A                            ; 85E604 4a          
+    XBA                              ; 85E605 eb          
+    ORA $B0                          ; 85E606 05 b0       
+    AND #$01FE                       ; 85E608 29 fe 01    
+    STA $0A36                        ; 85E60B 8d 36 0a    
+    PHY                              ; 85E60E 5a          
+    LDY $0822                        ; 85E60F ac 22 08    
+    STA $B4                          ; 85E612 85 b4       
+    JSL L_80A856                     ; 85E614 22 56 a8 80 
+    PLY                              ; 85E618 7a          
+    LDA $B0                          ; 85E619 a5 b0       
+    STA $0A2C                        ; 85E61B 8d 2c 0a    
+    LDA $B2                          ; 85E61E a5 b2       
+    STA $0A2E                        ; 85E620 8d 2e 0a    
+    LDA $0A3A                        ; 85E623 ad 3a 0a    
+    BRA L_85E62B                     ; 85E626 80 03       
 L_85E628:
-    LDA #$FFFF                       ; 85E628 a9 ff ff     ?
+    LDA #$FFFF                       ; 85E628 a9 ff ff    
 L_85E62B:
-    STA $0A38                        ; 85E62B 8d 38 0a     ?
-    TYA                              ; 85E62E 98           ?
-    CLC                              ; 85E62F 18           ?
-    ADC #$0006                       ; 85E630 69 06 00     ?
-    STA $0A3C                        ; 85E633 8d 3c 0a     ?
-    PLA                              ; 85E636 68           ?
-    RTS                              ; 85E637 60           ?
+    STA $0A38                        ; 85E62B 8d 38 0a    
+    TYA                              ; 85E62E 98          
+    CLC                              ; 85E62F 18          
+    ADC #$0006                       ; 85E630 69 06 00    
+    STA $0A3C                        ; 85E633 8d 3c 0a    
+    PLA                              ; 85E636 68          
+    RTS                              ; 85E637 60          
 L_85E638:
     PHP                              ; 85E638 08           ?
     PHB                              ; 85E639 8b           ?
@@ -15309,7 +15324,8 @@ L_85E6D1:
     STA $0114,Y                      ; 85E6E1 99 14 01     ?
 L_85E6E4:
     JMP L_85E658                     ; 85E6E4 4c 58 e6     ?
-L_85E6E7:
+; rarest color present; ties -> lowest number
+WaterPickColor:
     PHX                              ; 85E6E7 da          
     PHY                              ; 85E6E8 5a          
     LDX #$000E                       ; 85E6E9 a2 0e 00    
@@ -17290,7 +17306,7 @@ L_8CF0A9:
     LDA $F0CC,Y                      ; 8CF0BC b9 cc f0    
     PHA                              ; 8CF0BF 48          
     PEA $0000                        ; 8CF0C0 f4 00 00    
-    JSL L_85BC0B                     ; 8CF0C3 22 0b bc 85 
+    JSL AddScore                     ; 8CF0C3 22 0b bc 85 
     PLA                              ; 8CF0C7 68          
     PLA                              ; 8CF0C8 68          
     PLB                              ; 8CF0C9 ab          
@@ -17596,7 +17612,7 @@ L_8CF9B9:
     STA $B4                          ; 8CF9D7 85 b4       
     JSL L_80E099                     ; 8CF9D9 22 99 e0 80 
     STZ $B4                          ; 8CF9DD 64 b4       
-    JSL L_808744                     ; 8CF9DF 22 44 87 80 
+    JSL RedrawCell                   ; 8CF9DF 22 44 87 80 
     LDA $0A9A                        ; 8CF9E3 ad 9a 0a    
     INC A                            ; 8CF9E6 1a          
 L_8CF9E7:
@@ -17624,7 +17640,7 @@ L_8CFA16:
     STA $B4                          ; 8CFA2C 85 b4       
     JSL L_80DD2B                     ; 8CFA2E 22 2b dd 80 
     STZ $B4                          ; 8CFA32 64 b4       
-    JSL L_808744                     ; 8CFA34 22 44 87 80 
+    JSL RedrawCell                   ; 8CFA34 22 44 87 80 
     PLX                              ; 8CFA38 fa          
     TXA                              ; 8CFA39 8a          
     AND #$00FE                       ; 8CFA3A 29 fe 00    
@@ -17825,121 +17841,121 @@ L_8CFC1C:
 
 ; --- $8F8000 ---
 L_8F8000:
-    SEP #$20                         ; 8F8000 e2 20        ?
-    STZ $2133                        ; 8F8002 9c 33 21     ?
-    STZ $2130                        ; 8F8005 9c 30 21     ?
-    STZ $0388                        ; 8F8008 9c 88 03     ?
-    STZ $0386                        ; 8F800B 9c 86 03     ?
-    LDA #$80                         ; 8F800E a9 80        ?
-    STA $2100                        ; 8F8010 8d 00 21     ?
-    STA $2115                        ; 8F8013 8d 15 21     ?
-    STZ $420B                        ; 8F8016 9c 0b 42     ?
-    STZ $420C                        ; 8F8019 9c 0c 42     ?
-    LDA #$09                         ; 8F801C a9 09        ?
-    STA $2105                        ; 8F801E 8d 05 21     ?
-    LDA #$50                         ; 8F8021 a9 50        ?
-    STA $2107                        ; 8F8023 8d 07 21     ?
-    LDA #$58                         ; 8F8026 a9 58        ?
-    STA $2108                        ; 8F8028 8d 08 21     ?
-    LDA #$5C                         ; 8F802B a9 5c        ?
-    STA $2109                        ; 8F802D 8d 09 21     ?
-    LDA #$00                         ; 8F8030 a9 00        ?
-    STA $210B                        ; 8F8032 8d 0b 21     ?
-    LDA #$44                         ; 8F8035 a9 44        ?
-    STA $210C                        ; 8F8037 8d 0c 21     ?
-    LDA #$03                         ; 8F803A a9 03        ?
-    STA $2101                        ; 8F803C 8d 01 21     ?
-    LDA #$17                         ; 8F803F a9 17        ?
-    STA $212C                        ; 8F8041 8d 2c 21     ?
-    STZ $2123                        ; 8F8044 9c 23 21     ?
-    STZ $2124                        ; 8F8047 9c 24 21     ?
-    STZ $2125                        ; 8F804A 9c 25 21     ?
-    REP #$20                         ; 8F804D c2 20        ?
-    STZ $03B6                        ; 8F804F 9c b6 03     ?
-    STZ $03B8                        ; 8F8052 9c b8 03     ?
-    STZ $0368                        ; 8F8055 9c 68 03     ?
-    STZ $0362                        ; 8F8058 9c 62 03     ?
-    STZ $036A                        ; 8F805B 9c 6a 03     ?
-    STZ $0364                        ; 8F805E 9c 64 03     ?
-    STZ $036C                        ; 8F8061 9c 6c 03     ?
-    STZ $0366                        ; 8F8064 9c 66 03     ?
-    RTL                              ; 8F8067 6b           ?
+    SEP #$20                         ; 8F8000 e2 20       
+    STZ $2133                        ; 8F8002 9c 33 21    
+    STZ $2130                        ; 8F8005 9c 30 21    
+    STZ $0388                        ; 8F8008 9c 88 03    
+    STZ $0386                        ; 8F800B 9c 86 03    
+    LDA #$80                         ; 8F800E a9 80       
+    STA $2100                        ; 8F8010 8d 00 21    
+    STA $2115                        ; 8F8013 8d 15 21    
+    STZ $420B                        ; 8F8016 9c 0b 42    
+    STZ $420C                        ; 8F8019 9c 0c 42    
+    LDA #$09                         ; 8F801C a9 09       
+    STA $2105                        ; 8F801E 8d 05 21    
+    LDA #$50                         ; 8F8021 a9 50       
+    STA $2107                        ; 8F8023 8d 07 21    
+    LDA #$58                         ; 8F8026 a9 58       
+    STA $2108                        ; 8F8028 8d 08 21    
+    LDA #$5C                         ; 8F802B a9 5c       
+    STA $2109                        ; 8F802D 8d 09 21    
+    LDA #$00                         ; 8F8030 a9 00       
+    STA $210B                        ; 8F8032 8d 0b 21    
+    LDA #$44                         ; 8F8035 a9 44       
+    STA $210C                        ; 8F8037 8d 0c 21    
+    LDA #$03                         ; 8F803A a9 03       
+    STA $2101                        ; 8F803C 8d 01 21    
+    LDA #$17                         ; 8F803F a9 17       
+    STA $212C                        ; 8F8041 8d 2c 21    
+    STZ $2123                        ; 8F8044 9c 23 21    
+    STZ $2124                        ; 8F8047 9c 24 21    
+    STZ $2125                        ; 8F804A 9c 25 21    
+    REP #$20                         ; 8F804D c2 20       
+    STZ $03B6                        ; 8F804F 9c b6 03    
+    STZ $03B8                        ; 8F8052 9c b8 03    
+    STZ $0368                        ; 8F8055 9c 68 03    
+    STZ $0362                        ; 8F8058 9c 62 03    
+    STZ $036A                        ; 8F805B 9c 6a 03    
+    STZ $0364                        ; 8F805E 9c 64 03    
+    STZ $036C                        ; 8F8061 9c 6c 03    
+    STZ $0366                        ; 8F8064 9c 66 03    
+    RTL                              ; 8F8067 6b          
 
 ; --- $8F80A6 ---
 L_8F80A6:
-    STZ $2116                        ; 8F80A6 9c 16 21     ?
-    LDA #$810C                       ; 8F80A9 a9 0c 81     ?
-    STA $4302                        ; 8F80AC 8d 02 43     ?
-    SEP #$20                         ; 8F80AF e2 20        ?
-    LDA #$09                         ; 8F80B1 a9 09        ?
-    STA $4300                        ; 8F80B3 8d 00 43     ?
-    LDA #$18                         ; 8F80B6 a9 18        ?
-    STA $4301                        ; 8F80B8 8d 01 43     ?
-    LDA #$8F                         ; 8F80BB a9 8f        ?
-    STA $4304                        ; 8F80BD 8d 04 43     ?
-    LDA #$00                         ; 8F80C0 a9 00        ?
-    STA $4305                        ; 8F80C2 8d 05 43     ?
-    LDA #$80                         ; 8F80C5 a9 80        ?
-    STA $2100                        ; 8F80C7 8d 00 21     ?
-    LDA #$01                         ; 8F80CA a9 01        ?
-    STA $420B                        ; 8F80CC 8d 0b 42     ?
-    REP #$20                         ; 8F80CF c2 20        ?
-    LDY #$0400                       ; 8F80D1 a0 00 04     ?
-    LDA #$0000                       ; 8F80D4 a9 00 00     ?
-    TAX                              ; 8F80D7 aa           ?
+    STZ $2116                        ; 8F80A6 9c 16 21    
+    LDA #$810C                       ; 8F80A9 a9 0c 81    
+    STA $4302                        ; 8F80AC 8d 02 43    
+    SEP #$20                         ; 8F80AF e2 20       
+    LDA #$09                         ; 8F80B1 a9 09       
+    STA $4300                        ; 8F80B3 8d 00 43    
+    LDA #$18                         ; 8F80B6 a9 18       
+    STA $4301                        ; 8F80B8 8d 01 43    
+    LDA #$8F                         ; 8F80BB a9 8f       
+    STA $4304                        ; 8F80BD 8d 04 43    
+    LDA #$00                         ; 8F80C0 a9 00       
+    STA $4305                        ; 8F80C2 8d 05 43    
+    LDA #$80                         ; 8F80C5 a9 80       
+    STA $2100                        ; 8F80C7 8d 00 21    
+    LDA #$01                         ; 8F80CA a9 01       
+    STA $420B                        ; 8F80CC 8d 0b 42    
+    REP #$20                         ; 8F80CF c2 20       
+    LDY #$0400                       ; 8F80D1 a0 00 04    
+    LDA #$0000                       ; 8F80D4 a9 00 00    
+    TAX                              ; 8F80D7 aa          
 L_8F80D8:
-    STA $7E2000,X                    ; 8F80D8 9f 00 20 7e  ?
-    STA $7FB000,X                    ; 8F80DC 9f 00 b0 7f  ?
-    INX                              ; 8F80E0 e8           ?
-    INX                              ; 8F80E1 e8           ?
-    DEY                              ; 8F80E2 88           ?
-    BNE L_8F80D8                     ; 8F80E3 d0 f3        ?
-    LDY #$0080                       ; 8F80E5 a0 80 00     ?
-    LDX #$0000                       ; 8F80E8 a2 00 00     ?
-    LDA #$E000                       ; 8F80EB a9 00 e0     ?
+    STA $7E2000,X                    ; 8F80D8 9f 00 20 7e 
+    STA $7FB000,X                    ; 8F80DC 9f 00 b0 7f 
+    INX                              ; 8F80E0 e8          
+    INX                              ; 8F80E1 e8          
+    DEY                              ; 8F80E2 88          
+    BNE L_8F80D8                     ; 8F80E3 d0 f3       
+    LDY #$0080                       ; 8F80E5 a0 80 00    
+    LDX #$0000                       ; 8F80E8 a2 00 00    
+    LDA #$E000                       ; 8F80EB a9 00 e0    
 L_8F80EE:
-    STA $0112,X                      ; 8F80EE 9d 12 01     ?
-    STZ $0114,X                      ; 8F80F1 9e 14 01     ?
-    INX                              ; 8F80F4 e8           ?
-    INX                              ; 8F80F5 e8           ?
-    INX                              ; 8F80F6 e8           ?
-    INX                              ; 8F80F7 e8           ?
-    DEY                              ; 8F80F8 88           ?
-    BNE L_8F80EE                     ; 8F80F9 d0 f3        ?
-    LDY #$0010                       ; 8F80FB a0 10 00     ?
-    LDX #$0000                       ; 8F80FE a2 00 00     ?
-    LDA $B0                          ; 8F8101 a5 b0        ?
+    STA $0112,X                      ; 8F80EE 9d 12 01    
+    STZ $0114,X                      ; 8F80F1 9e 14 01    
+    INX                              ; 8F80F4 e8          
+    INX                              ; 8F80F5 e8          
+    INX                              ; 8F80F6 e8          
+    INX                              ; 8F80F7 e8          
+    DEY                              ; 8F80F8 88          
+    BNE L_8F80EE                     ; 8F80F9 d0 f3       
+    LDY #$0010                       ; 8F80FB a0 10 00    
+    LDX #$0000                       ; 8F80FE a2 00 00    
+    LDA $B0                          ; 8F8101 a5 b0       
 L_8F8103:
-    STA $0312,X                      ; 8F8103 9d 12 03     ?
-    INX                              ; 8F8106 e8           ?
-    INX                              ; 8F8107 e8           ?
-    DEY                              ; 8F8108 88           ?
-    BNE L_8F8103                     ; 8F8109 d0 f8        ?
-    RTL                              ; 8F810B 6b           ?
+    STA $0312,X                      ; 8F8103 9d 12 03    
+    INX                              ; 8F8106 e8          
+    INX                              ; 8F8107 e8          
+    DEY                              ; 8F8108 88          
+    BNE L_8F8103                     ; 8F8109 d0 f8       
+    RTL                              ; 8F810B 6b          
 
 ; --- $8F810E ---
 L_8F810E:
-    LDY #$0400                       ; 8F810E a0 00 04     ?
-    LDA #$0000                       ; 8F8111 a9 00 00     ?
-    TAX                              ; 8F8114 aa           ?
+    LDY #$0400                       ; 8F810E a0 00 04    
+    LDA #$0000                       ; 8F8111 a9 00 00    
+    TAX                              ; 8F8114 aa          
 L_8F8115:
-    STA $7FB000,X                    ; 8F8115 9f 00 b0 7f  ?
-    INX                              ; 8F8119 e8           ?
-    INX                              ; 8F811A e8           ?
-    DEY                              ; 8F811B 88           ?
-    BNE L_8F8115                     ; 8F811C d0 f7        ?
-    RTL                              ; 8F811E 6b           ?
+    STA $7FB000,X                    ; 8F8115 9f 00 b0 7f 
+    INX                              ; 8F8119 e8          
+    INX                              ; 8F811A e8          
+    DEY                              ; 8F811B 88          
+    BNE L_8F8115                     ; 8F811C d0 f7       
+    RTL                              ; 8F811E 6b          
 L_8F811F:
-    LDY #$0400                       ; 8F811F a0 00 04     ?
-    LDA #$0000                       ; 8F8122 a9 00 00     ?
-    TAX                              ; 8F8125 aa           ?
+    LDY #$0400                       ; 8F811F a0 00 04    
+    LDA #$0000                       ; 8F8122 a9 00 00    
+    TAX                              ; 8F8125 aa          
 L_8F8126:
-    STA $7E2000,X                    ; 8F8126 9f 00 20 7e  ?
-    INX                              ; 8F812A e8           ?
-    INX                              ; 8F812B e8           ?
-    DEY                              ; 8F812C 88           ?
-    BNE L_8F8126                     ; 8F812D d0 f7        ?
-    RTL                              ; 8F812F 6b           ?
+    STA $7E2000,X                    ; 8F8126 9f 00 20 7e 
+    INX                              ; 8F812A e8          
+    INX                              ; 8F812B e8          
+    DEY                              ; 8F812C 88          
+    BNE L_8F8126                     ; 8F812D d0 f7       
+    RTL                              ; 8F812F 6b          
 L_8F8130:
     LDA #$ED7D                       ; 8F8130 a9 7d ed     ?
     STA $C0                          ; 8F8133 85 c0        ?
@@ -17982,38 +17998,38 @@ L_8F817B:
     STA $09FA                        ; 8F818B 8d fa 09     ?
     RTL                              ; 8F818E 6b           ?
 L_8F818F:
-    LDA $B0                          ; 8F818F a5 b0        ?
-    STA $4305                        ; 8F8191 8d 05 43     ?
-    LDA $C4                          ; 8F8194 a5 c4        ?
-    STA $2116                        ; 8F8196 8d 16 21     ?
-    LDA $C0                          ; 8F8199 a5 c0        ?
-    STA $4302                        ; 8F819B 8d 02 43     ?
-    SEP #$20                         ; 8F819E e2 20        ?
-    LDA $C2                          ; 8F81A0 a5 c2        ?
-    STA $4304                        ; 8F81A2 8d 04 43     ?
-    LDA #$01                         ; 8F81A5 a9 01        ?
-    STA $4300                        ; 8F81A7 8d 00 43     ?
-    LDA #$18                         ; 8F81AA a9 18        ?
-    STA $4301                        ; 8F81AC 8d 01 43     ?
-    LDA #$01                         ; 8F81AF a9 01        ?
-    STA $420B                        ; 8F81B1 8d 0b 42     ?
-    REP #$20                         ; 8F81B4 c2 20        ?
-    RTL                              ; 8F81B6 6b           ?
+    LDA $B0                          ; 8F818F a5 b0       
+    STA $4305                        ; 8F8191 8d 05 43    
+    LDA $C4                          ; 8F8194 a5 c4       
+    STA $2116                        ; 8F8196 8d 16 21    
+    LDA $C0                          ; 8F8199 a5 c0       
+    STA $4302                        ; 8F819B 8d 02 43    
+    SEP #$20                         ; 8F819E e2 20       
+    LDA $C2                          ; 8F81A0 a5 c2       
+    STA $4304                        ; 8F81A2 8d 04 43    
+    LDA #$01                         ; 8F81A5 a9 01       
+    STA $4300                        ; 8F81A7 8d 00 43    
+    LDA #$18                         ; 8F81AA a9 18       
+    STA $4301                        ; 8F81AC 8d 01 43    
+    LDA #$01                         ; 8F81AF a9 01       
+    STA $420B                        ; 8F81B1 8d 0b 42    
+    REP #$20                         ; 8F81B4 c2 20       
+    RTL                              ; 8F81B6 6b          
 
 ; --- $8F81E4 ---
 L_8F81E4:
-    LDX $B2                          ; 8F81E4 a6 b2        ?
-    LDY #$0000                       ; 8F81E6 a0 00 00     ?
+    LDX $B2                          ; 8F81E4 a6 b2       
+    LDY #$0000                       ; 8F81E6 a0 00 00    
 L_8F81E9:
-    LDA [$C0],Y                      ; 8F81E9 b7 c0        ?
-    STA $061A,X                      ; 8F81EB 9d 1a 06     ?
-    INX                              ; 8F81EE e8           ?
-    INX                              ; 8F81EF e8           ?
-    INY                              ; 8F81F0 c8           ?
-    INY                              ; 8F81F1 c8           ?
-    DEC $B0                          ; 8F81F2 c6 b0        ?
-    BNE L_8F81E9                     ; 8F81F4 d0 f3        ?
-    RTL                              ; 8F81F6 6b           ?
+    LDA [$C0],Y                      ; 8F81E9 b7 c0       
+    STA $061A,X                      ; 8F81EB 9d 1a 06    
+    INX                              ; 8F81EE e8          
+    INX                              ; 8F81EF e8          
+    INY                              ; 8F81F0 c8          
+    INY                              ; 8F81F1 c8          
+    DEC $B0                          ; 8F81F2 c6 b0       
+    BNE L_8F81E9                     ; 8F81F4 d0 f3       
+    RTL                              ; 8F81F6 6b          
 L_8F81F7:
     LDA $B4                          ; 8F81F7 a5 b4        ?
     LDX $B0                          ; 8F81F9 a6 b0        ?
@@ -18026,156 +18042,156 @@ L_8F81FD:
     BNE L_8F81FD                     ; 8F8203 d0 f8        ?
     RTL                              ; 8F8205 6b           ?
 L_8F8206:
-    SEP #$20                         ; 8F8206 e2 20        ?
-    LDA #$80                         ; 8F8208 a9 80        ?
-    STA $2100                        ; 8F820A 8d 00 21     ?
-    STA $2115                        ; 8F820D 8d 15 21     ?
-    REP #$20                         ; 8F8210 c2 20        ?
-    LDA $C4                          ; 8F8212 a5 c4        ?
-    STA $2116                        ; 8F8214 8d 16 21     ?
-    LDA $B6                          ; 8F8217 a5 b6        ?
-    BEQ L_8F8251                     ; 8F8219 f0 36        ?
-    LDX $B0                          ; 8F821B a6 b0        ?
-    LDA $B0                          ; 8F821D a5 b0        ?
-    DEC A                            ; 8F821F 3a           ?
-    ASL A                            ; 8F8220 0a           ?
-    TAY                              ; 8F8221 a8           ?
+    SEP #$20                         ; 8F8206 e2 20       
+    LDA #$80                         ; 8F8208 a9 80       
+    STA $2100                        ; 8F820A 8d 00 21    
+    STA $2115                        ; 8F820D 8d 15 21    
+    REP #$20                         ; 8F8210 c2 20       
+    LDA $C4                          ; 8F8212 a5 c4       
+    STA $2116                        ; 8F8214 8d 16 21    
+    LDA $B6                          ; 8F8217 a5 b6       
+    BEQ L_8F8251                     ; 8F8219 f0 36       
+    LDX $B0                          ; 8F821B a6 b0       
+    LDA $B0                          ; 8F821D a5 b0       
+    DEC A                            ; 8F821F 3a          
+    ASL A                            ; 8F8220 0a          
+    TAY                              ; 8F8221 a8          
 L_8F8222:
-    LDA [$C0],Y                      ; 8F8222 b7 c0        ?
-    CLC                              ; 8F8224 18           ?
-    ADC $B4                          ; 8F8225 65 b4        ?
-    EOR #$4000                       ; 8F8227 49 00 40     ?
-    STA $2118                        ; 8F822A 8d 18 21     ?
-    DEY                              ; 8F822D 88           ?
-    DEY                              ; 8F822E 88           ?
-    DEX                              ; 8F822F ca           ?
-    BNE L_8F8222                     ; 8F8230 d0 f0        ?
-    LDA $C4                          ; 8F8232 a5 c4        ?
-    CLC                              ; 8F8234 18           ?
-    ADC #$0020                       ; 8F8235 69 20 00     ?
-    STA $2116                        ; 8F8238 8d 16 21     ?
-    STA $C4                          ; 8F823B 85 c4        ?
-    LDA $B0                          ; 8F823D a5 b0        ?
-    ASL A                            ; 8F823F 0a           ?
-    CLC                              ; 8F8240 18           ?
-    ADC $C0                          ; 8F8241 65 c0        ?
-    STA $C0                          ; 8F8243 85 c0        ?
-    LDA $B0                          ; 8F8245 a5 b0        ?
-    DEC A                            ; 8F8247 3a           ?
-    ASL A                            ; 8F8248 0a           ?
-    TAY                              ; 8F8249 a8           ?
-    LDX $B0                          ; 8F824A a6 b0        ?
-    DEC $B2                          ; 8F824C c6 b2        ?
-    BNE L_8F8222                     ; 8F824E d0 d2        ?
-    RTL                              ; 8F8250 6b           ?
+    LDA [$C0],Y                      ; 8F8222 b7 c0       
+    CLC                              ; 8F8224 18          
+    ADC $B4                          ; 8F8225 65 b4       
+    EOR #$4000                       ; 8F8227 49 00 40    
+    STA $2118                        ; 8F822A 8d 18 21    
+    DEY                              ; 8F822D 88          
+    DEY                              ; 8F822E 88          
+    DEX                              ; 8F822F ca          
+    BNE L_8F8222                     ; 8F8230 d0 f0       
+    LDA $C4                          ; 8F8232 a5 c4       
+    CLC                              ; 8F8234 18          
+    ADC #$0020                       ; 8F8235 69 20 00    
+    STA $2116                        ; 8F8238 8d 16 21    
+    STA $C4                          ; 8F823B 85 c4       
+    LDA $B0                          ; 8F823D a5 b0       
+    ASL A                            ; 8F823F 0a          
+    CLC                              ; 8F8240 18          
+    ADC $C0                          ; 8F8241 65 c0       
+    STA $C0                          ; 8F8243 85 c0       
+    LDA $B0                          ; 8F8245 a5 b0       
+    DEC A                            ; 8F8247 3a          
+    ASL A                            ; 8F8248 0a          
+    TAY                              ; 8F8249 a8          
+    LDX $B0                          ; 8F824A a6 b0       
+    DEC $B2                          ; 8F824C c6 b2       
+    BNE L_8F8222                     ; 8F824E d0 d2       
+    RTL                              ; 8F8250 6b          
 L_8F8251:
-    LDX $B0                          ; 8F8251 a6 b0        ?
-    LDY #$0000                       ; 8F8253 a0 00 00     ?
+    LDX $B0                          ; 8F8251 a6 b0       
+    LDY #$0000                       ; 8F8253 a0 00 00    
 L_8F8256:
-    LDA [$C0],Y                      ; 8F8256 b7 c0        ?
-    CLC                              ; 8F8258 18           ?
-    ADC $B4                          ; 8F8259 65 b4        ?
-    STA $2118                        ; 8F825B 8d 18 21     ?
-    INY                              ; 8F825E c8           ?
-    INY                              ; 8F825F c8           ?
-    DEX                              ; 8F8260 ca           ?
-    BNE L_8F8256                     ; 8F8261 d0 f3        ?
-    LDA $C4                          ; 8F8263 a5 c4        ?
-    CLC                              ; 8F8265 18           ?
-    ADC #$0020                       ; 8F8266 69 20 00     ?
-    STA $2116                        ; 8F8269 8d 16 21     ?
-    STA $C4                          ; 8F826C 85 c4        ?
-    LDX $B0                          ; 8F826E a6 b0        ?
-    DEC $B2                          ; 8F8270 c6 b2        ?
-    BNE L_8F8256                     ; 8F8272 d0 e2        ?
-    RTL                              ; 8F8274 6b           ?
+    LDA [$C0],Y                      ; 8F8256 b7 c0       
+    CLC                              ; 8F8258 18          
+    ADC $B4                          ; 8F8259 65 b4       
+    STA $2118                        ; 8F825B 8d 18 21    
+    INY                              ; 8F825E c8          
+    INY                              ; 8F825F c8          
+    DEX                              ; 8F8260 ca          
+    BNE L_8F8256                     ; 8F8261 d0 f3       
+    LDA $C4                          ; 8F8263 a5 c4       
+    CLC                              ; 8F8265 18          
+    ADC #$0020                       ; 8F8266 69 20 00    
+    STA $2116                        ; 8F8269 8d 16 21    
+    STA $C4                          ; 8F826C 85 c4       
+    LDX $B0                          ; 8F826E a6 b0       
+    DEC $B2                          ; 8F8270 c6 b2       
+    BNE L_8F8256                     ; 8F8272 d0 e2       
+    RTL                              ; 8F8274 6b          
 
 ; --- $8F82A7 ---
 L_8F82A7:
-    LDA $B6                          ; 8F82A7 a5 b6        ?
-    BNE L_8F82D7                     ; 8F82A9 d0 2c        ?
-    LDX $C4                          ; 8F82AB a6 c4        ?
-    LDY #$0000                       ; 8F82AD a0 00 00     ?
-    LDA $B0                          ; 8F82B0 a5 b0        ?
-    STA $B6                          ; 8F82B2 85 b6        ?
+    LDA $B6                          ; 8F82A7 a5 b6       
+    BNE L_8F82D7                     ; 8F82A9 d0 2c       
+    LDX $C4                          ; 8F82AB a6 c4       
+    LDY #$0000                       ; 8F82AD a0 00 00    
+    LDA $B0                          ; 8F82B0 a5 b0       
+    STA $B6                          ; 8F82B2 85 b6       
 L_8F82B4:
-    LDA [$C0],Y                      ; 8F82B4 b7 c0        ?
-    CLC                              ; 8F82B6 18           ?
-    ADC $B4                          ; 8F82B7 65 b4        ?
-    STA $7FB000,X                    ; 8F82B9 9f 00 b0 7f  ?
-    INX                              ; 8F82BD e8           ?
-    INX                              ; 8F82BE e8           ?
-    INY                              ; 8F82BF c8           ?
-    INY                              ; 8F82C0 c8           ?
-    DEC $B6                          ; 8F82C1 c6 b6        ?
-    BNE L_8F82B4                     ; 8F82C3 d0 ef        ?
-    LDA $B0                          ; 8F82C5 a5 b0        ?
-    STA $B6                          ; 8F82C7 85 b6        ?
-    LDA $C4                          ; 8F82C9 a5 c4        ?
-    CLC                              ; 8F82CB 18           ?
-    ADC #$0040                       ; 8F82CC 69 40 00     ?
-    STA $C4                          ; 8F82CF 85 c4        ?
-    TAX                              ; 8F82D1 aa           ?
-    DEC $B2                          ; 8F82D2 c6 b2        ?
-    BNE L_8F82B4                     ; 8F82D4 d0 de        ?
-    RTL                              ; 8F82D6 6b           ?
+    LDA [$C0],Y                      ; 8F82B4 b7 c0       
+    CLC                              ; 8F82B6 18          
+    ADC $B4                          ; 8F82B7 65 b4       
+    STA $7FB000,X                    ; 8F82B9 9f 00 b0 7f 
+    INX                              ; 8F82BD e8          
+    INX                              ; 8F82BE e8          
+    INY                              ; 8F82BF c8          
+    INY                              ; 8F82C0 c8          
+    DEC $B6                          ; 8F82C1 c6 b6       
+    BNE L_8F82B4                     ; 8F82C3 d0 ef       
+    LDA $B0                          ; 8F82C5 a5 b0       
+    STA $B6                          ; 8F82C7 85 b6       
+    LDA $C4                          ; 8F82C9 a5 c4       
+    CLC                              ; 8F82CB 18          
+    ADC #$0040                       ; 8F82CC 69 40 00    
+    STA $C4                          ; 8F82CF 85 c4       
+    TAX                              ; 8F82D1 aa          
+    DEC $B2                          ; 8F82D2 c6 b2       
+    BNE L_8F82B4                     ; 8F82D4 d0 de       
+    RTL                              ; 8F82D6 6b          
 L_8F82D7:
-    LDY #$0000                       ; 8F82D7 a0 00 00     ?
-    LDA $B0                          ; 8F82DA a5 b0        ?
-    STA $B6                          ; 8F82DC 85 b6        ?
-    ASL A                            ; 8F82DE 0a           ?
-    CLC                              ; 8F82DF 18           ?
-    ADC $C4                          ; 8F82E0 65 c4        ?
-    STA $C4                          ; 8F82E2 85 c4        ?
-    TAX                              ; 8F82E4 aa           ?
+    LDY #$0000                       ; 8F82D7 a0 00 00    
+    LDA $B0                          ; 8F82DA a5 b0       
+    STA $B6                          ; 8F82DC 85 b6       
+    ASL A                            ; 8F82DE 0a          
+    CLC                              ; 8F82DF 18          
+    ADC $C4                          ; 8F82E0 65 c4       
+    STA $C4                          ; 8F82E2 85 c4       
+    TAX                              ; 8F82E4 aa          
 L_8F82E5:
-    DEX                              ; 8F82E5 ca           ?
-    DEX                              ; 8F82E6 ca           ?
-    LDA [$C0],Y                      ; 8F82E7 b7 c0        ?
-    CLC                              ; 8F82E9 18           ?
-    ADC $B4                          ; 8F82EA 65 b4        ?
-    EOR #$4000                       ; 8F82EC 49 00 40     ?
-    STA $7FB000,X                    ; 8F82EF 9f 00 b0 7f  ?
-    INY                              ; 8F82F3 c8           ?
-    INY                              ; 8F82F4 c8           ?
-    DEC $B6                          ; 8F82F5 c6 b6        ?
-    BNE L_8F82E5                     ; 8F82F7 d0 ec        ?
-    LDA $B0                          ; 8F82F9 a5 b0        ?
-    STA $B6                          ; 8F82FB 85 b6        ?
-    LDA $C4                          ; 8F82FD a5 c4        ?
-    CLC                              ; 8F82FF 18           ?
-    ADC #$0040                       ; 8F8300 69 40 00     ?
-    STA $C4                          ; 8F8303 85 c4        ?
-    TAX                              ; 8F8305 aa           ?
-    DEC $B2                          ; 8F8306 c6 b2        ?
-    BNE L_8F82E5                     ; 8F8308 d0 db        ?
-    RTL                              ; 8F830A 6b           ?
+    DEX                              ; 8F82E5 ca          
+    DEX                              ; 8F82E6 ca          
+    LDA [$C0],Y                      ; 8F82E7 b7 c0       
+    CLC                              ; 8F82E9 18          
+    ADC $B4                          ; 8F82EA 65 b4       
+    EOR #$4000                       ; 8F82EC 49 00 40    
+    STA $7FB000,X                    ; 8F82EF 9f 00 b0 7f 
+    INY                              ; 8F82F3 c8          
+    INY                              ; 8F82F4 c8          
+    DEC $B6                          ; 8F82F5 c6 b6       
+    BNE L_8F82E5                     ; 8F82F7 d0 ec       
+    LDA $B0                          ; 8F82F9 a5 b0       
+    STA $B6                          ; 8F82FB 85 b6       
+    LDA $C4                          ; 8F82FD a5 c4       
+    CLC                              ; 8F82FF 18          
+    ADC #$0040                       ; 8F8300 69 40 00    
+    STA $C4                          ; 8F8303 85 c4       
+    TAX                              ; 8F8305 aa          
+    DEC $B2                          ; 8F8306 c6 b2       
+    BNE L_8F82E5                     ; 8F8308 d0 db       
+    RTL                              ; 8F830A 6b          
 L_8F830B:
-    LDX $C4                          ; 8F830B a6 c4        ?
-    LDY #$0000                       ; 8F830D a0 00 00     ?
-    LDA $B0                          ; 8F8310 a5 b0        ?
-    STA $B6                          ; 8F8312 85 b6        ?
+    LDX $C4                          ; 8F830B a6 c4       
+    LDY #$0000                       ; 8F830D a0 00 00    
+    LDA $B0                          ; 8F8310 a5 b0       
+    STA $B6                          ; 8F8312 85 b6       
 L_8F8314:
-    LDA [$C0],Y                      ; 8F8314 b7 c0        ?
-    CLC                              ; 8F8316 18           ?
-    ADC $B4                          ; 8F8317 65 b4        ?
-    STA $7E2000,X                    ; 8F8319 9f 00 20 7e  ?
-    INX                              ; 8F831D e8           ?
-    INX                              ; 8F831E e8           ?
-    INY                              ; 8F831F c8           ?
-    INY                              ; 8F8320 c8           ?
-    DEC $B6                          ; 8F8321 c6 b6        ?
-    BNE L_8F8314                     ; 8F8323 d0 ef        ?
-    LDA $B0                          ; 8F8325 a5 b0        ?
-    STA $B6                          ; 8F8327 85 b6        ?
-    LDA $C4                          ; 8F8329 a5 c4        ?
-    CLC                              ; 8F832B 18           ?
-    ADC #$0040                       ; 8F832C 69 40 00     ?
-    STA $C4                          ; 8F832F 85 c4        ?
-    TAX                              ; 8F8331 aa           ?
-    DEC $B2                          ; 8F8332 c6 b2        ?
-    BNE L_8F8314                     ; 8F8334 d0 de        ?
-    RTL                              ; 8F8336 6b           ?
+    LDA [$C0],Y                      ; 8F8314 b7 c0       
+    CLC                              ; 8F8316 18          
+    ADC $B4                          ; 8F8317 65 b4       
+    STA $7E2000,X                    ; 8F8319 9f 00 20 7e 
+    INX                              ; 8F831D e8          
+    INX                              ; 8F831E e8          
+    INY                              ; 8F831F c8          
+    INY                              ; 8F8320 c8          
+    DEC $B6                          ; 8F8321 c6 b6       
+    BNE L_8F8314                     ; 8F8323 d0 ef       
+    LDA $B0                          ; 8F8325 a5 b0       
+    STA $B6                          ; 8F8327 85 b6       
+    LDA $C4                          ; 8F8329 a5 c4       
+    CLC                              ; 8F832B 18          
+    ADC #$0040                       ; 8F832C 69 40 00    
+    STA $C4                          ; 8F832F 85 c4       
+    TAX                              ; 8F8331 aa          
+    DEC $B2                          ; 8F8332 c6 b2       
+    BNE L_8F8314                     ; 8F8334 d0 de       
+    RTL                              ; 8F8336 6b          
 L_8F8337:
     LDX $C4                          ; 8F8337 a6 c4        ?
     LDY #$0000                       ; 8F8339 a0 00 00     ?
@@ -18282,127 +18298,127 @@ L_8F8442:
 
 ; --- $8F84B8 ---
 L_8F84B8:
-    LDA $C0                          ; 8F84B8 a5 c0        ?
-    INC A                            ; 8F84BA 1a           ?
-    INC A                            ; 8F84BB 1a           ?
-    STA $C4                          ; 8F84BC 85 c4        ?
-    LDA $C2                          ; 8F84BE a5 c2        ?
-    STA $C6                          ; 8F84C0 85 c6        ?
-    LDA $B6                          ; 8F84C2 a5 b6        ?
-    ASL A                            ; 8F84C4 0a           ?
-    ASL A                            ; 8F84C5 0a           ?
-    TAX                              ; 8F84C6 aa           ?
-    LDY #$0000                       ; 8F84C7 a0 00 00     ?
+    LDA $C0                          ; 8F84B8 a5 c0       
+    INC A                            ; 8F84BA 1a          
+    INC A                            ; 8F84BB 1a          
+    STA $C4                          ; 8F84BC 85 c4       
+    LDA $C2                          ; 8F84BE a5 c2       
+    STA $C6                          ; 8F84C0 85 c6       
+    LDA $B6                          ; 8F84C2 a5 b6       
+    ASL A                            ; 8F84C4 0a          
+    ASL A                            ; 8F84C5 0a          
+    TAX                              ; 8F84C6 aa          
+    LDY #$0000                       ; 8F84C7 a0 00 00    
 L_8F84CA:
-    LDA [$C0],Y                      ; 8F84CA b7 c0        ?
-    INC A                            ; 8F84CC 1a           ?
-    BNE L_8F84D2                     ; 8F84CD d0 03        ?
-    JMP L_8F856C                     ; 8F84CF 4c 6c 85     ?
+    LDA [$C0],Y                      ; 8F84CA b7 c0       
+    INC A                            ; 8F84CC 1a          
+    BNE L_8F84D2                     ; 8F84CD d0 03       
+    JMP L_8F856C                     ; 8F84CF 4c 6c 85    
 L_8F84D2:
-    LDA [$C4],Y                      ; 8F84D2 b7 c4        ?
-    INC A                            ; 8F84D4 1a           ?
-    BNE L_8F850F                     ; 8F84D5 d0 38        ?
-    STA $0114,X                      ; 8F84D7 9d 14 01     ?
-    LDA #$E000                       ; 8F84DA a9 00 e0     ?
-    STA $0112,X                      ; 8F84DD 9d 12 01     ?
-    PHX                              ; 8F84E0 da           ?
-    PHY                              ; 8F84E1 5a           ?
-    TXY                              ; 8F84E2 9b           ?
-    TXA                              ; 8F84E3 8a           ?
-    AND #$0003                       ; 8F84E4 29 03 00     ?
-    TAX                              ; 8F84E7 aa           ?
-    TYA                              ; 8F84E8 98           ?
-    AND #$00FC                       ; 8F84E9 29 fc 00     ?
-    ASL A                            ; 8F84EC 0a           ?
-    TAY                              ; 8F84ED a8           ?
-    INX                              ; 8F84EE e8           ?
-    SEP #$20                         ; 8F84EF e2 20        ?
-    LDA #$BF                         ; 8F84F1 a9 bf        ?
+    LDA [$C4],Y                      ; 8F84D2 b7 c4       
+    INC A                            ; 8F84D4 1a          
+    BNE L_8F850F                     ; 8F84D5 d0 38       
+    STA $0114,X                      ; 8F84D7 9d 14 01    
+    LDA #$E000                       ; 8F84DA a9 00 e0    
+    STA $0112,X                      ; 8F84DD 9d 12 01    
+    PHX                              ; 8F84E0 da          
+    PHY                              ; 8F84E1 5a          
+    TXY                              ; 8F84E2 9b          
+    TXA                              ; 8F84E3 8a          
+    AND #$0003                       ; 8F84E4 29 03 00    
+    TAX                              ; 8F84E7 aa          
+    TYA                              ; 8F84E8 98          
+    AND #$00FC                       ; 8F84E9 29 fc 00    
+    ASL A                            ; 8F84EC 0a          
+    TAY                              ; 8F84ED a8          
+    INX                              ; 8F84EE e8          
+    SEP #$20                         ; 8F84EF e2 20       
+    LDA #$BF                         ; 8F84F1 a9 bf       
 L_8F84F3:
-    DEX                              ; 8F84F3 ca           ?
-    BEQ L_8F84FB                     ; 8F84F4 f0 05        ?
-    SEC                              ; 8F84F6 38           ?
-    ROR A                            ; 8F84F7 6a           ?
-    ROR A                            ; 8F84F8 6a           ?
-    BRA L_8F84F3                     ; 8F84F9 80 f8        ?
+    DEX                              ; 8F84F3 ca          
+    BEQ L_8F84FB                     ; 8F84F4 f0 05       
+    SEC                              ; 8F84F6 38          
+    ROR A                            ; 8F84F7 6a          
+    ROR A                            ; 8F84F8 6a          
+    BRA L_8F84F3                     ; 8F84F9 80 f8       
 L_8F84FB:
-    AND $0312,Y                      ; 8F84FB 39 12 03     ?
-    STA $0312,Y                      ; 8F84FE 99 12 03     ?
-    PLY                              ; 8F8501 7a           ?
-    PLX                              ; 8F8502 fa           ?
-    REP #$20                         ; 8F8503 c2 20        ?
-    INX                              ; 8F8505 e8           ?
-    INX                              ; 8F8506 e8           ?
-    INX                              ; 8F8507 e8           ?
-    INX                              ; 8F8508 e8           ?
-    INY                              ; 8F8509 c8           ?
-    INY                              ; 8F850A c8           ?
-    INY                              ; 8F850B c8           ?
-    INY                              ; 8F850C c8           ?
-    BRA L_8F84CA                     ; 8F850D 80 bb        ?
+    AND $0312,Y                      ; 8F84FB 39 12 03    
+    STA $0312,Y                      ; 8F84FE 99 12 03    
+    PLY                              ; 8F8501 7a          
+    PLX                              ; 8F8502 fa          
+    REP #$20                         ; 8F8503 c2 20       
+    INX                              ; 8F8505 e8          
+    INX                              ; 8F8506 e8          
+    INX                              ; 8F8507 e8          
+    INX                              ; 8F8508 e8          
+    INY                              ; 8F8509 c8          
+    INY                              ; 8F850A c8          
+    INY                              ; 8F850B c8          
+    INY                              ; 8F850C c8          
+    BRA L_8F84CA                     ; 8F850D 80 bb       
 L_8F850F:
-    DEC A                            ; 8F850F 3a           ?
-    CLC                              ; 8F8510 18           ?
-    ADC $B4                          ; 8F8511 65 b4        ?
-    STA $0114,X                      ; 8F8513 9d 14 01     ?
-    LDA [$C0],Y                      ; 8F8516 b7 c0        ?
-    AND #$00FF                       ; 8F8518 29 ff 00     ?
-    CLC                              ; 8F851B 18           ?
-    ADC $B0                          ; 8F851C 65 b0        ?
-    STA $B8                          ; 8F851E 85 b8        ?
-    PHX                              ; 8F8520 da           ?
-    PHY                              ; 8F8521 5a           ?
-    LDA $B6                          ; 8F8522 a5 b6        ?
-    LSR A                            ; 8F8524 4a           ?
-    LSR A                            ; 8F8525 4a           ?
-    TAY                              ; 8F8526 a8           ?
-    LDA $B6                          ; 8F8527 a5 b6        ?
-    AND #$0003                       ; 8F8529 29 03 00     ?
-    TAX                              ; 8F852C aa           ?
-    INX                              ; 8F852D e8           ?
-    SEP #$20                         ; 8F852E e2 20        ?
-    LDA #$40                         ; 8F8530 a9 40        ?
-    XBA                              ; 8F8532 eb           ?
-    LDA $B9                          ; 8F8533 a5 b9        ?
+    DEC A                            ; 8F850F 3a          
+    CLC                              ; 8F8510 18          
+    ADC $B4                          ; 8F8511 65 b4       
+    STA $0114,X                      ; 8F8513 9d 14 01    
+    LDA [$C0],Y                      ; 8F8516 b7 c0       
+    AND #$00FF                       ; 8F8518 29 ff 00    
+    CLC                              ; 8F851B 18          
+    ADC $B0                          ; 8F851C 65 b0       
+    STA $B8                          ; 8F851E 85 b8       
+    PHX                              ; 8F8520 da          
+    PHY                              ; 8F8521 5a          
+    LDA $B6                          ; 8F8522 a5 b6       
+    LSR A                            ; 8F8524 4a          
+    LSR A                            ; 8F8525 4a          
+    TAY                              ; 8F8526 a8          
+    LDA $B6                          ; 8F8527 a5 b6       
+    AND #$0003                       ; 8F8529 29 03 00    
+    TAX                              ; 8F852C aa          
+    INX                              ; 8F852D e8          
+    SEP #$20                         ; 8F852E e2 20       
+    LDA #$40                         ; 8F8530 a9 40       
+    XBA                              ; 8F8532 eb          
+    LDA $B9                          ; 8F8533 a5 b9       
 L_8F8535:
-    DEX                              ; 8F8535 ca           ?
-    BEQ L_8F8540                     ; 8F8536 f0 08        ?
-    LSR A                            ; 8F8538 4a           ?
-    LSR A                            ; 8F8539 4a           ?
-    XBA                              ; 8F853A eb           ?
-    LSR A                            ; 8F853B 4a           ?
-    LSR A                            ; 8F853C 4a           ?
-    XBA                              ; 8F853D eb           ?
-    BRA L_8F8535                     ; 8F853E 80 f5        ?
+    DEX                              ; 8F8535 ca          
+    BEQ L_8F8540                     ; 8F8536 f0 08       
+    LSR A                            ; 8F8538 4a          
+    LSR A                            ; 8F8539 4a          
+    XBA                              ; 8F853A eb          
+    LSR A                            ; 8F853B 4a          
+    LSR A                            ; 8F853C 4a          
+    XBA                              ; 8F853D eb          
+    BRA L_8F8535                     ; 8F853E 80 f5       
 L_8F8540:
-    XBA                              ; 8F8540 eb           ?
-    EOR #$FF                         ; 8F8541 49 ff        ?
-    AND $0312,Y                      ; 8F8543 39 12 03     ?
-    STA $0312,Y                      ; 8F8546 99 12 03     ?
-    XBA                              ; 8F8549 eb           ?
-    ORA $0312,Y                      ; 8F854A 19 12 03     ?
-    STA $0312,Y                      ; 8F854D 99 12 03     ?
-    PLY                              ; 8F8550 7a           ?
-    PLX                              ; 8F8551 fa           ?
-    LDA $B8                          ; 8F8552 a5 b8        ?
-    STA $0112,X                      ; 8F8554 9d 12 01     ?
-    INX                              ; 8F8557 e8           ?
-    INY                              ; 8F8558 c8           ?
-    LDA [$C0],Y                      ; 8F8559 b7 c0        ?
-    CLC                              ; 8F855B 18           ?
-    ADC $B2                          ; 8F855C 65 b2        ?
-    STA $0112,X                      ; 8F855E 9d 12 01     ?
-    REP #$20                         ; 8F8561 c2 20        ?
-    INX                              ; 8F8563 e8           ?
-    INX                              ; 8F8564 e8           ?
-    INX                              ; 8F8565 e8           ?
-    INY                              ; 8F8566 c8           ?
-    INY                              ; 8F8567 c8           ?
-    INY                              ; 8F8568 c8           ?
-    JMP L_8F84CA                     ; 8F8569 4c ca 84     ?
+    XBA                              ; 8F8540 eb          
+    EOR #$FF                         ; 8F8541 49 ff       
+    AND $0312,Y                      ; 8F8543 39 12 03    
+    STA $0312,Y                      ; 8F8546 99 12 03    
+    XBA                              ; 8F8549 eb          
+    ORA $0312,Y                      ; 8F854A 19 12 03    
+    STA $0312,Y                      ; 8F854D 99 12 03    
+    PLY                              ; 8F8550 7a          
+    PLX                              ; 8F8551 fa          
+    LDA $B8                          ; 8F8552 a5 b8       
+    STA $0112,X                      ; 8F8554 9d 12 01    
+    INX                              ; 8F8557 e8          
+    INY                              ; 8F8558 c8          
+    LDA [$C0],Y                      ; 8F8559 b7 c0       
+    CLC                              ; 8F855B 18          
+    ADC $B2                          ; 8F855C 65 b2       
+    STA $0112,X                      ; 8F855E 9d 12 01    
+    REP #$20                         ; 8F8561 c2 20       
+    INX                              ; 8F8563 e8          
+    INX                              ; 8F8564 e8          
+    INX                              ; 8F8565 e8          
+    INY                              ; 8F8566 c8          
+    INY                              ; 8F8567 c8          
+    INY                              ; 8F8568 c8          
+    JMP L_8F84CA                     ; 8F8569 4c ca 84    
 L_8F856C:
-    REP #$20                         ; 8F856C c2 20        ?
-    RTL                              ; 8F856E 6b           ?
+    REP #$20                         ; 8F856C c2 20       
+    RTL                              ; 8F856E 6b          
 L_8F856F:
     LDA $B0                          ; 8F856F a5 b0        ?
     STA $4204                        ; 8F8571 8d 04 42     ?
@@ -18541,61 +18557,61 @@ L_8F8666:
 
 ; --- $8F8EBF ---
 L_8F8EBF:
-    LDY #$0000                       ; 8F8EBF a0 00 00     ?
-    LDA [$C0],Y                      ; 8F8EC2 b7 c0        ?
-    STA $BE                          ; 8F8EC4 85 be        ?
-    INY                              ; 8F8EC6 c8           ?
-    INY                              ; 8F8EC7 c8           ?
+    LDY #$0000                       ; 8F8EBF a0 00 00    
+    LDA [$C0],Y                      ; 8F8EC2 b7 c0       
+    STA $BE                          ; 8F8EC4 85 be       
+    INY                              ; 8F8EC6 c8          
+    INY                              ; 8F8EC7 c8          
 L_8F8EC8:
-    LDA [$C0],Y                      ; 8F8EC8 b7 c0        ?
-    STA $B2                          ; 8F8ECA 85 b2        ?
-    INY                              ; 8F8ECC c8           ?
-    INY                              ; 8F8ECD c8           ?
-    LDA [$C0],Y                      ; 8F8ECE b7 c0        ?
-    STA $B4                          ; 8F8ED0 85 b4        ?
-    INY                              ; 8F8ED2 c8           ?
-    INY                              ; 8F8ED3 c8           ?
-    SEP #$20                         ; 8F8ED4 e2 20        ?
-    LDA [$C0],Y                      ; 8F8ED6 b7 c0        ?
-    STA $B6                          ; 8F8ED8 85 b6        ?
-    INY                              ; 8F8EDA c8           ?
-    LDA $B2                          ; 8F8EDB a5 b2        ?
-    JSR L_8F8EFC                     ; 8F8EDD 20 fc 8e     ?
-    LDA $B3                          ; 8F8EE0 a5 b3        ?
-    JSR L_8F8EFC                     ; 8F8EE2 20 fc 8e     ?
-    LDA $B4                          ; 8F8EE5 a5 b4        ?
-    JSR L_8F8EFC                     ; 8F8EE7 20 fc 8e     ?
-    LDA $B5                          ; 8F8EEA a5 b5        ?
-    JSR L_8F8EFC                     ; 8F8EEC 20 fc 8e     ?
-    REP #$20                         ; 8F8EEF c2 20        ?
-    DEC $BE                          ; 8F8EF1 c6 be        ?
-    BNE L_8F8EC8                     ; 8F8EF3 d0 d3        ?
-    TYA                              ; 8F8EF5 98           ?
-    CLC                              ; 8F8EF6 18           ?
-    ADC $C0                          ; 8F8EF7 65 c0        ?
-    STA $C0                          ; 8F8EF9 85 c0        ?
-    RTL                              ; 8F8EFB 6b           ?
+    LDA [$C0],Y                      ; 8F8EC8 b7 c0       
+    STA $B2                          ; 8F8ECA 85 b2       
+    INY                              ; 8F8ECC c8          
+    INY                              ; 8F8ECD c8          
+    LDA [$C0],Y                      ; 8F8ECE b7 c0       
+    STA $B4                          ; 8F8ED0 85 b4       
+    INY                              ; 8F8ED2 c8          
+    INY                              ; 8F8ED3 c8          
+    SEP #$20                         ; 8F8ED4 e2 20       
+    LDA [$C0],Y                      ; 8F8ED6 b7 c0       
+    STA $B6                          ; 8F8ED8 85 b6       
+    INY                              ; 8F8EDA c8          
+    LDA $B2                          ; 8F8EDB a5 b2       
+    JSR L_8F8EFC                     ; 8F8EDD 20 fc 8e    
+    LDA $B3                          ; 8F8EE0 a5 b3       
+    JSR L_8F8EFC                     ; 8F8EE2 20 fc 8e    
+    LDA $B4                          ; 8F8EE5 a5 b4       
+    JSR L_8F8EFC                     ; 8F8EE7 20 fc 8e    
+    LDA $B5                          ; 8F8EEA a5 b5       
+    JSR L_8F8EFC                     ; 8F8EEC 20 fc 8e    
+    REP #$20                         ; 8F8EEF c2 20       
+    DEC $BE                          ; 8F8EF1 c6 be       
+    BNE L_8F8EC8                     ; 8F8EF3 d0 d3       
+    TYA                              ; 8F8EF5 98          
+    CLC                              ; 8F8EF6 18          
+    ADC $C0                          ; 8F8EF7 65 c0       
+    STA $C0                          ; 8F8EF9 85 c0       
+    RTL                              ; 8F8EFB 6b          
 L_8F8EFC:
-    STA $B8                          ; 8F8EFC 85 b8        ?
-    LDA #$80                         ; 8F8EFE a9 80        ?
+    STA $B8                          ; 8F8EFC 85 b8       
+    LDA #$80                         ; 8F8EFE a9 80       
 L_8F8F00:
-    PHA                              ; 8F8F00 48           ?
-    BIT $B8                          ; 8F8F01 24 b8        ?
-    BEQ L_8F8F09                     ; 8F8F03 f0 04        ?
-    LDA $B6                          ; 8F8F05 a5 b6        ?
-    BRA L_8F8F0C                     ; 8F8F07 80 03        ?
+    PHA                              ; 8F8F00 48          
+    BIT $B8                          ; 8F8F01 24 b8       
+    BEQ L_8F8F09                     ; 8F8F03 f0 04       
+    LDA $B6                          ; 8F8F05 a5 b6       
+    BRA L_8F8F0C                     ; 8F8F07 80 03       
 L_8F8F09:
-    LDA [$C0],Y                      ; 8F8F09 b7 c0        ?
-    INY                              ; 8F8F0B c8           ?
+    LDA [$C0],Y                      ; 8F8F09 b7 c0       
+    INY                              ; 8F8F0B c8          
 L_8F8F0C:
-    STA [$C4]                        ; 8F8F0C 87 c4        ?
-    LDX $C4                          ; 8F8F0E a6 c4        ?
-    INX                              ; 8F8F10 e8           ?
-    STX $C4                          ; 8F8F11 86 c4        ?
-    PLA                              ; 8F8F13 68           ?
-    LSR A                            ; 8F8F14 4a           ?
-    BNE L_8F8F00                     ; 8F8F15 d0 e9        ?
-    RTS                              ; 8F8F17 60           ?
+    STA [$C4]                        ; 8F8F0C 87 c4       
+    LDX $C4                          ; 8F8F0E a6 c4       
+    INX                              ; 8F8F10 e8          
+    STX $C4                          ; 8F8F11 86 c4       
+    PLA                              ; 8F8F13 68          
+    LSR A                            ; 8F8F14 4a          
+    BNE L_8F8F00                     ; 8F8F15 d0 e9       
+    RTS                              ; 8F8F17 60          
 L_8F8F18:
     LDA #$0010                       ; 8F8F18 a9 10 00     ?
     STA $B6                          ; 8F8F1B 85 b6        ?
@@ -18733,65 +18749,188 @@ L_8F8F39:
     EOR $BA                          ; 8F8FFF 45 ba        ?
     STA $B8                          ; 8F9001 85 b8        ?
     RTS                              ; 8F9003 60           ?
+; in: chars $B0-$BA; out: $B0!=0 ok, $B2 round (1-100), $09F8 value (1-999)
+DecodePassword:
+    LDA $B0                          ; 8F9004 a5 b0       
+    EOR $BA                          ; 8F9006 45 ba       
+    STA $B0                          ; 8F9008 85 b0       
+    LDA $B2                          ; 8F900A a5 b2       
+    EOR $BA                          ; 8F900C 45 ba       
+    STA $B2                          ; 8F900E 85 b2       
+    LDA $B4                          ; 8F9010 a5 b4       
+    EOR $BA                          ; 8F9012 45 ba       
+    STA $B4                          ; 8F9014 85 b4       
+    LDA $B6                          ; 8F9016 a5 b6       
+    EOR $BA                          ; 8F9018 45 ba       
+    STA $B6                          ; 8F901A 85 b6       
+    LDA $B8                          ; 8F901C a5 b8       
+    EOR $BA                          ; 8F901E 45 ba       
+    STA $B8                          ; 8F9020 85 b8       
+    LSR $B8                          ; 8F9022 46 b8       
+    ROL A                            ; 8F9024 2a          
+    LSR $B6                          ; 8F9025 46 b6       
+    ROL A                            ; 8F9027 2a          
+    LSR $B4                          ; 8F9028 46 b4       
+    ROL A                            ; 8F902A 2a          
+    LSR $B2                          ; 8F902B 46 b2       
+    ROL A                            ; 8F902D 2a          
+    LSR $B0                          ; 8F902E 46 b0       
+    ROL A                            ; 8F9030 2a          
+    LSR $B8                          ; 8F9031 46 b8       
+    ROL A                            ; 8F9033 2a          
+    LSR $B6                          ; 8F9034 46 b6       
+    ROL A                            ; 8F9036 2a          
+    AND #$007F                       ; 8F9037 29 7f 00    
+    STA $C4                          ; 8F903A 85 c4       
+    LSR $B4                          ; 8F903C 46 b4       
+    ROL A                            ; 8F903E 2a          
+    LSR $B2                          ; 8F903F 46 b2       
+    ROL A                            ; 8F9041 2a          
+    LSR $B0                          ; 8F9042 46 b0       
+    ROL A                            ; 8F9044 2a          
+    LSR $B8                          ; 8F9045 46 b8       
+    ROL A                            ; 8F9047 2a          
+    LSR $B6                          ; 8F9048 46 b6       
+    ROL A                            ; 8F904A 2a          
+    LSR $B4                          ; 8F904B 46 b4       
+    ROL A                            ; 8F904D 2a          
+    LSR $B2                          ; 8F904E 46 b2       
+    ROL A                            ; 8F9050 2a          
+    LSR $B0                          ; 8F9051 46 b0       
+    ROL A                            ; 8F9053 2a          
+    LSR $B8                          ; 8F9054 46 b8       
+    ROL A                            ; 8F9056 2a          
+    LSR $B6                          ; 8F9057 46 b6       
+    ROL A                            ; 8F9059 2a          
+    LSR $B4                          ; 8F905A 46 b4       
+    ROL A                            ; 8F905C 2a          
+    AND #$07FF                       ; 8F905D 29 ff 07    
+    STA $BE                          ; 8F9060 85 be       
+    LSR $B2                          ; 8F9062 46 b2       
+    ROL A                            ; 8F9064 2a          
+    LSR $B0                          ; 8F9065 46 b0       
+    ROL A                            ; 8F9067 2a          
+    LSR $B8                          ; 8F9068 46 b8       
+    ROL A                            ; 8F906A 2a          
+    LSR $B6                          ; 8F906B 46 b6       
+    ROL A                            ; 8F906D 2a          
+    LSR $B4                          ; 8F906E 46 b4       
+    ROL A                            ; 8F9070 2a          
+    LSR $B2                          ; 8F9071 46 b2       
+    ROL A                            ; 8F9073 2a          
+    LSR $B0                          ; 8F9074 46 b0       
+    ROL A                            ; 8F9076 2a          
+    AND #$007F                       ; 8F9077 29 7f 00    
+    STA $BC                          ; 8F907A 85 bc       
+    AND #$000F                       ; 8F907C 29 0f 00    
+    STA $C0                          ; 8F907F 85 c0       
+    LDA $BC                          ; 8F9081 a5 bc       
+    LSR A                            ; 8F9083 4a          
+    LSR A                            ; 8F9084 4a          
+    LSR A                            ; 8F9085 4a          
+    LSR A                            ; 8F9086 4a          
+    AND #$000F                       ; 8F9087 29 0f 00    
+    CLC                              ; 8F908A 18          
+    ADC $C0                          ; 8F908B 65 c0       
+    STA $C0                          ; 8F908D 85 c0       
+    LDA $BE                          ; 8F908F a5 be       
+    AND #$000F                       ; 8F9091 29 0f 00    
+    CLC                              ; 8F9094 18          
+    ADC $C0                          ; 8F9095 65 c0       
+    STA $C0                          ; 8F9097 85 c0       
+    LDA $BE                          ; 8F9099 a5 be       
+    LSR A                            ; 8F909B 4a          
+    LSR A                            ; 8F909C 4a          
+    LSR A                            ; 8F909D 4a          
+    LSR A                            ; 8F909E 4a          
+    AND #$000F                       ; 8F909F 29 0f 00    
+    CLC                              ; 8F90A2 18          
+    ADC $C0                          ; 8F90A3 65 c0       
+    STA $C0                          ; 8F90A5 85 c0       
+    LDA $BE                          ; 8F90A7 a5 be       
+    XBA                              ; 8F90A9 eb          
+    AND #$000F                       ; 8F90AA 29 0f 00    
+    CLC                              ; 8F90AD 18          
+    ADC $C0                          ; 8F90AE 65 c0       
+    AND #$007F                       ; 8F90B0 29 7f 00    
+    STA $C0                          ; 8F90B3 85 c0       
+    STZ $B0                          ; 8F90B5 64 b0       
+    STZ $09F8                        ; 8F90B7 9c f8 09    
+    LDA $C0                          ; 8F90BA a5 c0       
+    CMP $C4                          ; 8F90BC c5 c4       
+    BNE L_8F90D9                     ; 8F90BE d0 19       
+    LDA $BC                          ; 8F90C0 a5 bc       
+    BEQ L_8F90D9                     ; 8F90C2 f0 15       
+    CMP #$0065                       ; 8F90C4 c9 65 00    
+    BCS L_8F90D9                     ; 8F90C7 b0 10       
+    STA $B2                          ; 8F90C9 85 b2       
+    LDA $BE                          ; 8F90CB a5 be       
+    BEQ L_8F90D9                     ; 8F90CD f0 0a       
+    CMP #$03E8                       ; 8F90CF c9 e8 03    
+    BCS L_8F90D9                     ; 8F90D2 b0 05       
+    STA $09F8                        ; 8F90D4 8d f8 09    
+    DEC $B0                          ; 8F90D7 c6 b0       
+L_8F90D9:
+    RTS                              ; 8F90D9 60          
 
 ; --- $8F969E ---
 L_8F969E:
-    LDA $B0                          ; 8F969E a5 b0        ?
-    ASL A                            ; 8F96A0 0a           ?
-    TAX                              ; 8F96A1 aa           ?
-    LDA $8F9678,X                    ; 8F96A2 bf 78 96 8f  ?
-    STA $C0                          ; 8F96A6 85 c0        ?
-    LDA #$008F                       ; 8F96A8 a9 8f 00     ?
-    STA $C2                          ; 8F96AB 85 c2        ?
-    LDA $B2                          ; 8F96AD a5 b2        ?
-    ASL A                            ; 8F96AF 0a           ?
-    TAY                              ; 8F96B0 a8           ?
-    LDA [$C0],Y                      ; 8F96B1 b7 c0        ?
-    STA $C0                          ; 8F96B3 85 c0        ?
-    LDY #$0000                       ; 8F96B5 a0 00 00     ?
-    LDA [$C0],Y                      ; 8F96B8 b7 c0        ?
-    STA $C4                          ; 8F96BA 85 c4        ?
-    LDA $B6                          ; 8F96BC a5 b6        ?
-    ASL A                            ; 8F96BE 0a           ?
-    TAY                              ; 8F96BF a8           ?
-    INY                              ; 8F96C0 c8           ?
-    INY                              ; 8F96C1 c8           ?
-    LDA [$C0],Y                      ; 8F96C2 b7 c0        ?
-    STA $C0                          ; 8F96C4 85 c0        ?
-    LDY #$0000                       ; 8F96C6 a0 00 00     ?
-    LDA [$C0],Y                      ; 8F96C9 b7 c0        ?
-    STA $B0                          ; 8F96CB 85 b0        ?
-    INY                              ; 8F96CD c8           ?
-    INY                              ; 8F96CE c8           ?
-    LDA [$C0],Y                      ; 8F96CF b7 c0        ?
-    STA $B2                          ; 8F96D1 85 b2        ?
-    INY                              ; 8F96D3 c8           ?
-    INY                              ; 8F96D4 c8           ?
-    LDA [$C0],Y                      ; 8F96D5 b7 c0        ?
-    CLC                              ; 8F96D7 18           ?
-    ADC #$E8C1                       ; 8F96D8 69 c1 e8     ?
-    STA $C0                          ; 8F96DB 85 c0        ?
-    LDA #$0089                       ; 8F96DD a9 89 00     ?
-    STA $C2                          ; 8F96E0 85 c2        ?
-    JSL L_8F830B                     ; 8F96E2 22 0b 83 8f  ?
-    RTS                              ; 8F96E6 60           ?
+    LDA $B0                          ; 8F969E a5 b0       
+    ASL A                            ; 8F96A0 0a          
+    TAX                              ; 8F96A1 aa          
+    LDA $8F9678,X                    ; 8F96A2 bf 78 96 8f 
+    STA $C0                          ; 8F96A6 85 c0       
+    LDA #$008F                       ; 8F96A8 a9 8f 00    
+    STA $C2                          ; 8F96AB 85 c2       
+    LDA $B2                          ; 8F96AD a5 b2       
+    ASL A                            ; 8F96AF 0a          
+    TAY                              ; 8F96B0 a8          
+    LDA [$C0],Y                      ; 8F96B1 b7 c0       
+    STA $C0                          ; 8F96B3 85 c0       
+    LDY #$0000                       ; 8F96B5 a0 00 00    
+    LDA [$C0],Y                      ; 8F96B8 b7 c0       
+    STA $C4                          ; 8F96BA 85 c4       
+    LDA $B6                          ; 8F96BC a5 b6       
+    ASL A                            ; 8F96BE 0a          
+    TAY                              ; 8F96BF a8          
+    INY                              ; 8F96C0 c8          
+    INY                              ; 8F96C1 c8          
+    LDA [$C0],Y                      ; 8F96C2 b7 c0       
+    STA $C0                          ; 8F96C4 85 c0       
+    LDY #$0000                       ; 8F96C6 a0 00 00    
+    LDA [$C0],Y                      ; 8F96C9 b7 c0       
+    STA $B0                          ; 8F96CB 85 b0       
+    INY                              ; 8F96CD c8          
+    INY                              ; 8F96CE c8          
+    LDA [$C0],Y                      ; 8F96CF b7 c0       
+    STA $B2                          ; 8F96D1 85 b2       
+    INY                              ; 8F96D3 c8          
+    INY                              ; 8F96D4 c8          
+    LDA [$C0],Y                      ; 8F96D5 b7 c0       
+    CLC                              ; 8F96D7 18          
+    ADC #$E8C1                       ; 8F96D8 69 c1 e8    
+    STA $C0                          ; 8F96DB 85 c0       
+    LDA #$0089                       ; 8F96DD a9 89 00    
+    STA $C2                          ; 8F96E0 85 c2       
+    JSL L_8F830B                     ; 8F96E2 22 0b 83 8f 
+    RTS                              ; 8F96E6 60          
 L_8F96E7:
-    LDA $C0                          ; 8F96E7 a5 c0        ?
-    STA $C4                          ; 8F96E9 85 c4        ?
-    LDA $B0                          ; 8F96EB a5 b0        ?
-    ASL A                            ; 8F96ED 0a           ?
-    TAX                              ; 8F96EE aa           ?
-    LDA $8F9304,X                    ; 8F96EF bf 04 93 8f  ?
-    CLC                              ; 8F96F3 18           ?
-    ADC #$E8C1                       ; 8F96F4 69 c1 e8     ?
-    STA $C0                          ; 8F96F7 85 c0        ?
-    LDA #$0089                       ; 8F96F9 a9 89 00     ?
-    STA $C2                          ; 8F96FC 85 c2        ?
-    LDA #$0002                       ; 8F96FE a9 02 00     ?
-    STA $B0                          ; 8F9701 85 b0        ?
-    STA $B2                          ; 8F9703 85 b2        ?
-    JSL L_8F830B                     ; 8F9705 22 0b 83 8f  ?
-    RTS                              ; 8F9709 60           ?
+    LDA $C0                          ; 8F96E7 a5 c0       
+    STA $C4                          ; 8F96E9 85 c4       
+    LDA $B0                          ; 8F96EB a5 b0       
+    ASL A                            ; 8F96ED 0a          
+    TAX                              ; 8F96EE aa          
+    LDA $8F9304,X                    ; 8F96EF bf 04 93 8f 
+    CLC                              ; 8F96F3 18          
+    ADC #$E8C1                       ; 8F96F4 69 c1 e8    
+    STA $C0                          ; 8F96F7 85 c0       
+    LDA #$0089                       ; 8F96F9 a9 89 00    
+    STA $C2                          ; 8F96FC 85 c2       
+    LDA #$0002                       ; 8F96FE a9 02 00    
+    STA $B0                          ; 8F9701 85 b0       
+    STA $B2                          ; 8F9703 85 b2       
+    JSL L_8F830B                     ; 8F9705 22 0b 83 8f 
+    RTS                              ; 8F9709 60          
 L_8F970A:
     LDA $B0                          ; 8F970A a5 b0        ?
     STA $BE                          ; 8F970C 85 be        ?
@@ -18856,71 +18995,71 @@ L_8F976B:
     BPL L_8F972E                     ; 8F977D 10 af        ?
     RTS                              ; 8F977F 60           ?
 L_8F9780:
-    LDA $C0                          ; 8F9780 a5 c0        ?
-    STA $C4                          ; 8F9782 85 c4        ?
-    LDA $B0                          ; 8F9784 a5 b0        ?
-    ASL A                            ; 8F9786 0a           ?
-    TAX                              ; 8F9787 aa           ?
-    LDA $8F968E,X                    ; 8F9788 bf 8e 96 8f  ?
-    STA $C0                          ; 8F978C 85 c0        ?
-    LDA #$008F                       ; 8F978E a9 8f 00     ?
-    STA $C2                          ; 8F9791 85 c2        ?
-    LDY #$0000                       ; 8F9793 a0 00 00     ?
-    LDA [$C0],Y                      ; 8F9796 b7 c0        ?
-    STA $B0                          ; 8F9798 85 b0        ?
-    INY                              ; 8F979A c8           ?
-    INY                              ; 8F979B c8           ?
-    LDA [$C0],Y                      ; 8F979C b7 c0        ?
-    STA $B2                          ; 8F979E 85 b2        ?
-    INY                              ; 8F97A0 c8           ?
-    INY                              ; 8F97A1 c8           ?
-    LDA [$C0],Y                      ; 8F97A2 b7 c0        ?
-    STA $C0                          ; 8F97A4 85 c0        ?
-    LDA #$008E                       ; 8F97A6 a9 8e 00     ?
-    STA $C2                          ; 8F97A9 85 c2        ?
-    STZ $B6                          ; 8F97AB 64 b6        ?
-    JSL L_8F82A7                     ; 8F97AD 22 a7 82 8f  ?
-    RTS                              ; 8F97B1 60           ?
+    LDA $C0                          ; 8F9780 a5 c0       
+    STA $C4                          ; 8F9782 85 c4       
+    LDA $B0                          ; 8F9784 a5 b0       
+    ASL A                            ; 8F9786 0a          
+    TAX                              ; 8F9787 aa          
+    LDA $8F968E,X                    ; 8F9788 bf 8e 96 8f 
+    STA $C0                          ; 8F978C 85 c0       
+    LDA #$008F                       ; 8F978E a9 8f 00    
+    STA $C2                          ; 8F9791 85 c2       
+    LDY #$0000                       ; 8F9793 a0 00 00    
+    LDA [$C0],Y                      ; 8F9796 b7 c0       
+    STA $B0                          ; 8F9798 85 b0       
+    INY                              ; 8F979A c8          
+    INY                              ; 8F979B c8          
+    LDA [$C0],Y                      ; 8F979C b7 c0       
+    STA $B2                          ; 8F979E 85 b2       
+    INY                              ; 8F97A0 c8          
+    INY                              ; 8F97A1 c8          
+    LDA [$C0],Y                      ; 8F97A2 b7 c0       
+    STA $C0                          ; 8F97A4 85 c0       
+    LDA #$008E                       ; 8F97A6 a9 8e 00    
+    STA $C2                          ; 8F97A9 85 c2       
+    STZ $B6                          ; 8F97AB 64 b6       
+    JSL L_8F82A7                     ; 8F97AD 22 a7 82 8f 
+    RTS                              ; 8F97B1 60          
 L_8F97B2:
-    LDA #$5000                       ; 8F97B2 a9 00 50     ?
-    STA $05EA                        ; 8F97B5 8d ea 05     ?
-    LDA #$0008                       ; 8F97B8 a9 08 00     ?
-    STA $05E6                        ; 8F97BB 8d e6 05     ?
-    LDA #$0008                       ; 8F97BE a9 08 00     ?
-    STA $05E8                        ; 8F97C1 8d e8 05     ?
+    LDA #$5000                       ; 8F97B2 a9 00 50    
+    STA $05EA                        ; 8F97B5 8d ea 05    
+    LDA #$0008                       ; 8F97B8 a9 08 00    
+    STA $05E6                        ; 8F97BB 8d e6 05    
+    LDA #$0008                       ; 8F97BE a9 08 00    
+    STA $05E8                        ; 8F97C1 8d e8 05    
 L_8F97C4:
-    LDA #$0004                       ; 8F97C4 a9 04 00     ?
-    STA $B0                          ; 8F97C7 85 b0        ?
-    LDA #$0004                       ; 8F97C9 a9 04 00     ?
-    STA $B2                          ; 8F97CC 85 b2        ?
-    LDA #$0810                       ; 8F97CE a9 10 08     ?
-    STA $B4                          ; 8F97D1 85 b4        ?
-    LDA #$0000                       ; 8F97D3 a9 00 00     ?
-    STA $B6                          ; 8F97D6 85 b6        ?
-    LDA #$CA89                       ; 8F97D8 a9 89 ca     ?
-    STA $C0                          ; 8F97DB 85 c0        ?
-    SEP #$20                         ; 8F97DD e2 20        ?
-    LDA #$89                         ; 8F97DF a9 89        ?
-    STA $C2                          ; 8F97E1 85 c2        ?
-    REP #$20                         ; 8F97E3 c2 20        ?
-    LDA $05EA                        ; 8F97E5 ad ea 05     ?
-    STA $C4                          ; 8F97E8 85 c4        ?
-    JSL L_8F8206                     ; 8F97EA 22 06 82 8f  ?
-    LDA $05EA                        ; 8F97EE ad ea 05     ?
-    CLC                              ; 8F97F1 18           ?
-    ADC #$0004                       ; 8F97F2 69 04 00     ?
-    STA $05EA                        ; 8F97F5 8d ea 05     ?
-    DEC $05E6                        ; 8F97F8 ce e6 05     ?
-    BNE L_8F97C4                     ; 8F97FB d0 c7        ?
-    LDA $05EA                        ; 8F97FD ad ea 05     ?
-    CLC                              ; 8F9800 18           ?
-    ADC #$0060                       ; 8F9801 69 60 00     ?
-    STA $05EA                        ; 8F9804 8d ea 05     ?
-    LDA #$0008                       ; 8F9807 a9 08 00     ?
-    STA $05E6                        ; 8F980A 8d e6 05     ?
-    DEC $05E8                        ; 8F980D ce e8 05     ?
-    BNE L_8F97C4                     ; 8F9810 d0 b2        ?
-    RTS                              ; 8F9812 60           ?
+    LDA #$0004                       ; 8F97C4 a9 04 00    
+    STA $B0                          ; 8F97C7 85 b0       
+    LDA #$0004                       ; 8F97C9 a9 04 00    
+    STA $B2                          ; 8F97CC 85 b2       
+    LDA #$0810                       ; 8F97CE a9 10 08    
+    STA $B4                          ; 8F97D1 85 b4       
+    LDA #$0000                       ; 8F97D3 a9 00 00    
+    STA $B6                          ; 8F97D6 85 b6       
+    LDA #$CA89                       ; 8F97D8 a9 89 ca    
+    STA $C0                          ; 8F97DB 85 c0       
+    SEP #$20                         ; 8F97DD e2 20       
+    LDA #$89                         ; 8F97DF a9 89       
+    STA $C2                          ; 8F97E1 85 c2       
+    REP #$20                         ; 8F97E3 c2 20       
+    LDA $05EA                        ; 8F97E5 ad ea 05    
+    STA $C4                          ; 8F97E8 85 c4       
+    JSL L_8F8206                     ; 8F97EA 22 06 82 8f 
+    LDA $05EA                        ; 8F97EE ad ea 05    
+    CLC                              ; 8F97F1 18          
+    ADC #$0004                       ; 8F97F2 69 04 00    
+    STA $05EA                        ; 8F97F5 8d ea 05    
+    DEC $05E6                        ; 8F97F8 ce e6 05    
+    BNE L_8F97C4                     ; 8F97FB d0 c7       
+    LDA $05EA                        ; 8F97FD ad ea 05    
+    CLC                              ; 8F9800 18          
+    ADC #$0060                       ; 8F9801 69 60 00    
+    STA $05EA                        ; 8F9804 8d ea 05    
+    LDA #$0008                       ; 8F9807 a9 08 00    
+    STA $05E6                        ; 8F980A 8d e6 05    
+    DEC $05E8                        ; 8F980D ce e8 05    
+    BNE L_8F97C4                     ; 8F9810 d0 b2       
+    RTS                              ; 8F9812 60          
 
 ; --- $8F9893 ---
 L_8F9893:
@@ -18981,175 +19120,1040 @@ L_8F9893:
     JSL L_8F82A7                     ; 8F98FF 22 a7 82 8f  ?
     RTS                              ; 8F9903 60           ?
 L_8F9904:
-    JSL L_8F8000                     ; 8F9904 22 00 80 8f  ?
-    SEP #$20                         ; 8F9908 e2 20        ?
-    LDA #$11                         ; 8F990A a9 11        ?
-    STA $210B                        ; 8F990C 8d 0b 21     ?
-    LDA #$00                         ; 8F990F a9 00        ?
-    STA $210C                        ; 8F9911 8d 0c 21     ?
-    REP #$20                         ; 8F9914 c2 20        ?
-    LDA #$AAAA                       ; 8F9916 a9 aa aa     ?
-    STA $B0                          ; 8F9919 85 b0        ?
-    JSL L_8F80A6                     ; 8F991B 22 a6 80 8f  ?
-    LDA #$001F                       ; 8F991F a9 1f 00     ?
-    STA $212C                        ; 8F9922 8d 2c 21     ?
-    LDA #$0001                       ; 8F9925 a9 01 00     ?
-    STZ $036E                        ; 8F9928 9c 6e 03     ?
-    STA $0370                        ; 8F992B 8d 70 03     ?
-    STA $0372                        ; 8F992E 8d 72 03     ?
-    LDA #$CA5D                       ; 8F9931 a9 5d ca     ?
-    STA $C0                          ; 8F9934 85 c0        ?
-    STZ $C4                          ; 8F9936 64 c4        ?
-    LDA #$0002                       ; 8F9938 a9 02 00     ?
-    STA $B0                          ; 8F993B 85 b0        ?
-    SEP #$20                         ; 8F993D e2 20        ?
-    LDA #$89                         ; 8F993F a9 89        ?
-    STA $C2                          ; 8F9941 85 c2        ?
-    LDA #$7F                         ; 8F9943 a9 7f        ?
-    STA $C6                          ; 8F9945 85 c6        ?
-    REP #$20                         ; 8F9947 c2 20        ?
-    JSL L_8F8EBF                     ; 8F9949 22 bf 8e 8f  ?
-    LDA #$0040                       ; 8F994D a9 40 00     ?
-    STA $B0                          ; 8F9950 85 b0        ?
-    LDA #$0000                       ; 8F9952 a9 00 00     ?
-    STA $C0                          ; 8F9955 85 c0        ?
-    LDA #$1110                       ; 8F9957 a9 10 11     ?
-    STA $C4                          ; 8F995A 85 c4        ?
-    SEP #$20                         ; 8F995C e2 20        ?
-    LDA #$7F                         ; 8F995E a9 7f        ?
-    STA $C2                          ; 8F9960 85 c2        ?
-    REP #$20                         ; 8F9962 c2 20        ?
-    JSL L_8F818F                     ; 8F9964 22 8f 81 8f  ?
-    LDA #$0004                       ; 8F9968 a9 04 00     ?
-    STA $B0                          ; 8F996B 85 b0        ?
-    LDA #$0040                       ; 8F996D a9 40 00     ?
-    STA $B2                          ; 8F9970 85 b2        ?
-    LDA #$CAA9                       ; 8F9972 a9 a9 ca     ?
-    STA $C0                          ; 8F9975 85 c0        ?
-    SEP #$20                         ; 8F9977 e2 20        ?
-    LDA #$89                         ; 8F9979 a9 89        ?
-    STA $C2                          ; 8F997B 85 c2        ?
-    REP #$20                         ; 8F997D c2 20        ?
-    JSL L_8F81E4                     ; 8F997F 22 e4 81 8f  ?
-    LDA #$8000                       ; 8F9983 a9 00 80     ?
-    STA $C0                          ; 8F9986 85 c0        ?
-    STZ $C4                          ; 8F9988 64 c4        ?
-    LDA #$0006                       ; 8F998A a9 06 00     ?
-    STA $B0                          ; 8F998D 85 b0        ?
-    SEP #$20                         ; 8F998F e2 20        ?
-    LDA #$8E                         ; 8F9991 a9 8e        ?
-    STA $C2                          ; 8F9993 85 c2        ?
-    LDA #$7F                         ; 8F9995 a9 7f        ?
-    STA $C6                          ; 8F9997 85 c6        ?
-    REP #$20                         ; 8F9999 c2 20        ?
-    JSL L_8F8EBF                     ; 8F999B 22 bf 8e 8f  ?
-    LDA #$00C0                       ; 8F999F a9 c0 00     ?
-    STA $B0                          ; 8F99A2 85 b0        ?
-    LDA #$0000                       ; 8F99A4 a9 00 00     ?
-    STA $C0                          ; 8F99A7 85 c0        ?
-    LDA #$1130                       ; 8F99A9 a9 30 11     ?
-    STA $C4                          ; 8F99AC 85 c4        ?
-    SEP #$20                         ; 8F99AE e2 20        ?
-    LDA #$7F                         ; 8F99B0 a9 7f        ?
-    STA $C2                          ; 8F99B2 85 c2        ?
-    REP #$20                         ; 8F99B4 c2 20        ?
-    JSL L_8F818F                     ; 8F99B6 22 8f 81 8f  ?
-    LDA #$8000                       ; 8F99BA a9 00 80     ?
-    STA $C0                          ; 8F99BD 85 c0        ?
-    STZ $C4                          ; 8F99BF 64 c4        ?
-    LDA #$02C6                       ; 8F99C1 a9 c6 02     ?
-    STA $B0                          ; 8F99C4 85 b0        ?
-    SEP #$20                         ; 8F99C6 e2 20        ?
-    LDA #$8D                         ; 8F99C8 a9 8d        ?
-    STA $C2                          ; 8F99CA 85 c2        ?
-    LDA #$7F                         ; 8F99CC a9 7f        ?
-    STA $C6                          ; 8F99CE 85 c6        ?
-    REP #$20                         ; 8F99D0 c2 20        ?
-    JSL L_8F8EBF                     ; 8F99D2 22 bf 8e 8f  ?
-    LDA #$58C0                       ; 8F99D6 a9 c0 58     ?
-    STA $B0                          ; 8F99D9 85 b0        ?
-    LDA #$0000                       ; 8F99DB a9 00 00     ?
-    STA $C0                          ; 8F99DE 85 c0        ?
-    LDA #$1190                       ; 8F99E0 a9 90 11     ?
-    STA $C4                          ; 8F99E3 85 c4        ?
-    SEP #$20                         ; 8F99E5 e2 20        ?
-    LDA #$7F                         ; 8F99E7 a9 7f        ?
-    STA $C2                          ; 8F99E9 85 c2        ?
-    REP #$20                         ; 8F99EB c2 20        ?
-    JSL L_8F818F                     ; 8F99ED 22 8f 81 8f  ?
-    LDA #$F323                       ; 8F99F1 a9 23 f3     ?
-    STA $C0                          ; 8F99F4 85 c0        ?
-    STZ $C4                          ; 8F99F6 64 c4        ?
-    LDA #$0020                       ; 8F99F8 a9 20 00     ?
-    STA $B0                          ; 8F99FB 85 b0        ?
-    SEP #$20                         ; 8F99FD e2 20        ?
-    LDA #$8D                         ; 8F99FF a9 8d        ?
-    STA $C2                          ; 8F9A01 85 c2        ?
-    LDA #$7F                         ; 8F9A03 a9 7f        ?
-    STA $C6                          ; 8F9A05 85 c6        ?
-    REP #$20                         ; 8F9A07 c2 20        ?
-    JSL L_8F8EBF                     ; 8F9A09 22 bf 8e 8f  ?
-    LDA #$0400                       ; 8F9A0D a9 00 04     ?
-    STA $B0                          ; 8F9A10 85 b0        ?
-    LDA #$0000                       ; 8F9A12 a9 00 00     ?
-    STA $C0                          ; 8F9A15 85 c0        ?
-    LDA #$6000                       ; 8F9A17 a9 00 60     ?
-    STA $C4                          ; 8F9A1A 85 c4        ?
-    SEP #$20                         ; 8F9A1C e2 20        ?
-    LDA #$7F                         ; 8F9A1E a9 7f        ?
-    STA $C2                          ; 8F9A20 85 c2        ?
-    REP #$20                         ; 8F9A22 c2 20        ?
-    JSL L_8F818F                     ; 8F9A24 22 8f 81 8f  ?
-    LDA #$0010                       ; 8F9A28 a9 10 00     ?
-    STA $B0                          ; 8F9A2B 85 b0        ?
-    LDA #$0140                       ; 8F9A2D a9 40 01     ?
-    STA $B2                          ; 8F9A30 85 b2        ?
-    LDA #$F488                       ; 8F9A32 a9 88 f4     ?
-    STA $C0                          ; 8F9A35 85 c0        ?
-    SEP #$20                         ; 8F9A37 e2 20        ?
-    LDA #$8D                         ; 8F9A39 a9 8d        ?
-    STA $C2                          ; 8F9A3B 85 c2        ?
-    REP #$20                         ; 8F9A3D c2 20        ?
-    JSL L_8F81E4                     ; 8F9A3F 22 e4 81 8f  ?
-    LDA #$D886                       ; 8F9A43 a9 86 d8     ?
-    STA $C0                          ; 8F9A46 85 c0        ?
-    STZ $C4                          ; 8F9A48 64 c4        ?
-    LDA #$020E                       ; 8F9A4A a9 0e 02     ?
-    STA $B0                          ; 8F9A4D 85 b0        ?
-    SEP #$20                         ; 8F9A4F e2 20        ?
-    LDA #$89                         ; 8F9A51 a9 89        ?
-    STA $C2                          ; 8F9A53 85 c2        ?
-    LDA #$7F                         ; 8F9A55 a9 7f        ?
-    STA $C6                          ; 8F9A57 85 c6        ?
-    REP #$20                         ; 8F9A59 c2 20        ?
-    JSL L_8F8EBF                     ; 8F9A5B 22 bf 8e 8f  ?
-    LDA #$20E0                       ; 8F9A5F a9 e0 20     ?
-    STA $B0                          ; 8F9A62 85 b0        ?
-    LDA #$0000                       ; 8F9A64 a9 00 00     ?
-    STA $C0                          ; 8F9A67 85 c0        ?
-    LDA #$0008                       ; 8F9A69 a9 08 00     ?
-    STA $C4                          ; 8F9A6C 85 c4        ?
-    SEP #$20                         ; 8F9A6E e2 20        ?
-    LDA #$7F                         ; 8F9A70 a9 7f        ?
-    STA $C2                          ; 8F9A72 85 c2        ?
-    REP #$20                         ; 8F9A74 c2 20        ?
-    JSL L_8F818F                     ; 8F9A76 22 8f 81 8f  ?
-    LDA #$000C                       ; 8F9A7A a9 0c 00     ?
-    STA $B0                          ; 8F9A7D 85 b0        ?
-    LDA #$0000                       ; 8F9A7F a9 00 00     ?
-    STA $B2                          ; 8F9A82 85 b2        ?
-    LDA #$FDDF                       ; 8F9A84 a9 df fd     ?
-    STA $C0                          ; 8F9A87 85 c0        ?
-    SEP #$20                         ; 8F9A89 e2 20        ?
-    LDA #$89                         ; 8F9A8B a9 89        ?
-    STA $C2                          ; 8F9A8D 85 c2        ?
-    REP #$20                         ; 8F9A8F c2 20        ?
-    JSL L_8F81E4                     ; 8F9A91 22 e4 81 8f  ?
-    LDA #$0202                       ; 8F9A95 a9 02 02     ?
-    STA $0312                        ; 8F9A98 8d 12 03     ?
-    RTS                              ; 8F9A9B 60           ?
+    JSL L_8F8000                     ; 8F9904 22 00 80 8f 
+    SEP #$20                         ; 8F9908 e2 20       
+    LDA #$11                         ; 8F990A a9 11       
+    STA $210B                        ; 8F990C 8d 0b 21    
+    LDA #$00                         ; 8F990F a9 00       
+    STA $210C                        ; 8F9911 8d 0c 21    
+    REP #$20                         ; 8F9914 c2 20       
+    LDA #$AAAA                       ; 8F9916 a9 aa aa    
+    STA $B0                          ; 8F9919 85 b0       
+    JSL L_8F80A6                     ; 8F991B 22 a6 80 8f 
+    LDA #$001F                       ; 8F991F a9 1f 00    
+    STA $212C                        ; 8F9922 8d 2c 21    
+    LDA #$0001                       ; 8F9925 a9 01 00    
+    STZ $036E                        ; 8F9928 9c 6e 03    
+    STA $0370                        ; 8F992B 8d 70 03    
+    STA $0372                        ; 8F992E 8d 72 03    
+    LDA #$CA5D                       ; 8F9931 a9 5d ca    
+    STA $C0                          ; 8F9934 85 c0       
+    STZ $C4                          ; 8F9936 64 c4       
+    LDA #$0002                       ; 8F9938 a9 02 00    
+    STA $B0                          ; 8F993B 85 b0       
+    SEP #$20                         ; 8F993D e2 20       
+    LDA #$89                         ; 8F993F a9 89       
+    STA $C2                          ; 8F9941 85 c2       
+    LDA #$7F                         ; 8F9943 a9 7f       
+    STA $C6                          ; 8F9945 85 c6       
+    REP #$20                         ; 8F9947 c2 20       
+    JSL L_8F8EBF                     ; 8F9949 22 bf 8e 8f 
+    LDA #$0040                       ; 8F994D a9 40 00    
+    STA $B0                          ; 8F9950 85 b0       
+    LDA #$0000                       ; 8F9952 a9 00 00    
+    STA $C0                          ; 8F9955 85 c0       
+    LDA #$1110                       ; 8F9957 a9 10 11    
+    STA $C4                          ; 8F995A 85 c4       
+    SEP #$20                         ; 8F995C e2 20       
+    LDA #$7F                         ; 8F995E a9 7f       
+    STA $C2                          ; 8F9960 85 c2       
+    REP #$20                         ; 8F9962 c2 20       
+    JSL L_8F818F                     ; 8F9964 22 8f 81 8f 
+    LDA #$0004                       ; 8F9968 a9 04 00    
+    STA $B0                          ; 8F996B 85 b0       
+    LDA #$0040                       ; 8F996D a9 40 00    
+    STA $B2                          ; 8F9970 85 b2       
+    LDA #$CAA9                       ; 8F9972 a9 a9 ca    
+    STA $C0                          ; 8F9975 85 c0       
+    SEP #$20                         ; 8F9977 e2 20       
+    LDA #$89                         ; 8F9979 a9 89       
+    STA $C2                          ; 8F997B 85 c2       
+    REP #$20                         ; 8F997D c2 20       
+    JSL L_8F81E4                     ; 8F997F 22 e4 81 8f 
+    LDA #$8000                       ; 8F9983 a9 00 80    
+    STA $C0                          ; 8F9986 85 c0       
+    STZ $C4                          ; 8F9988 64 c4       
+    LDA #$0006                       ; 8F998A a9 06 00    
+    STA $B0                          ; 8F998D 85 b0       
+    SEP #$20                         ; 8F998F e2 20       
+    LDA #$8E                         ; 8F9991 a9 8e       
+    STA $C2                          ; 8F9993 85 c2       
+    LDA #$7F                         ; 8F9995 a9 7f       
+    STA $C6                          ; 8F9997 85 c6       
+    REP #$20                         ; 8F9999 c2 20       
+    JSL L_8F8EBF                     ; 8F999B 22 bf 8e 8f 
+    LDA #$00C0                       ; 8F999F a9 c0 00    
+    STA $B0                          ; 8F99A2 85 b0       
+    LDA #$0000                       ; 8F99A4 a9 00 00    
+    STA $C0                          ; 8F99A7 85 c0       
+    LDA #$1130                       ; 8F99A9 a9 30 11    
+    STA $C4                          ; 8F99AC 85 c4       
+    SEP #$20                         ; 8F99AE e2 20       
+    LDA #$7F                         ; 8F99B0 a9 7f       
+    STA $C2                          ; 8F99B2 85 c2       
+    REP #$20                         ; 8F99B4 c2 20       
+    JSL L_8F818F                     ; 8F99B6 22 8f 81 8f 
+    LDA #$8000                       ; 8F99BA a9 00 80    
+    STA $C0                          ; 8F99BD 85 c0       
+    STZ $C4                          ; 8F99BF 64 c4       
+    LDA #$02C6                       ; 8F99C1 a9 c6 02    
+    STA $B0                          ; 8F99C4 85 b0       
+    SEP #$20                         ; 8F99C6 e2 20       
+    LDA #$8D                         ; 8F99C8 a9 8d       
+    STA $C2                          ; 8F99CA 85 c2       
+    LDA #$7F                         ; 8F99CC a9 7f       
+    STA $C6                          ; 8F99CE 85 c6       
+    REP #$20                         ; 8F99D0 c2 20       
+    JSL L_8F8EBF                     ; 8F99D2 22 bf 8e 8f 
+    LDA #$58C0                       ; 8F99D6 a9 c0 58    
+    STA $B0                          ; 8F99D9 85 b0       
+    LDA #$0000                       ; 8F99DB a9 00 00    
+    STA $C0                          ; 8F99DE 85 c0       
+    LDA #$1190                       ; 8F99E0 a9 90 11    
+    STA $C4                          ; 8F99E3 85 c4       
+    SEP #$20                         ; 8F99E5 e2 20       
+    LDA #$7F                         ; 8F99E7 a9 7f       
+    STA $C2                          ; 8F99E9 85 c2       
+    REP #$20                         ; 8F99EB c2 20       
+    JSL L_8F818F                     ; 8F99ED 22 8f 81 8f 
+    LDA #$F323                       ; 8F99F1 a9 23 f3    
+    STA $C0                          ; 8F99F4 85 c0       
+    STZ $C4                          ; 8F99F6 64 c4       
+    LDA #$0020                       ; 8F99F8 a9 20 00    
+    STA $B0                          ; 8F99FB 85 b0       
+    SEP #$20                         ; 8F99FD e2 20       
+    LDA #$8D                         ; 8F99FF a9 8d       
+    STA $C2                          ; 8F9A01 85 c2       
+    LDA #$7F                         ; 8F9A03 a9 7f       
+    STA $C6                          ; 8F9A05 85 c6       
+    REP #$20                         ; 8F9A07 c2 20       
+    JSL L_8F8EBF                     ; 8F9A09 22 bf 8e 8f 
+    LDA #$0400                       ; 8F9A0D a9 00 04    
+    STA $B0                          ; 8F9A10 85 b0       
+    LDA #$0000                       ; 8F9A12 a9 00 00    
+    STA $C0                          ; 8F9A15 85 c0       
+    LDA #$6000                       ; 8F9A17 a9 00 60    
+    STA $C4                          ; 8F9A1A 85 c4       
+    SEP #$20                         ; 8F9A1C e2 20       
+    LDA #$7F                         ; 8F9A1E a9 7f       
+    STA $C2                          ; 8F9A20 85 c2       
+    REP #$20                         ; 8F9A22 c2 20       
+    JSL L_8F818F                     ; 8F9A24 22 8f 81 8f 
+    LDA #$0010                       ; 8F9A28 a9 10 00    
+    STA $B0                          ; 8F9A2B 85 b0       
+    LDA #$0140                       ; 8F9A2D a9 40 01    
+    STA $B2                          ; 8F9A30 85 b2       
+    LDA #$F488                       ; 8F9A32 a9 88 f4    
+    STA $C0                          ; 8F9A35 85 c0       
+    SEP #$20                         ; 8F9A37 e2 20       
+    LDA #$8D                         ; 8F9A39 a9 8d       
+    STA $C2                          ; 8F9A3B 85 c2       
+    REP #$20                         ; 8F9A3D c2 20       
+    JSL L_8F81E4                     ; 8F9A3F 22 e4 81 8f 
+    LDA #$D886                       ; 8F9A43 a9 86 d8    
+    STA $C0                          ; 8F9A46 85 c0       
+    STZ $C4                          ; 8F9A48 64 c4       
+    LDA #$020E                       ; 8F9A4A a9 0e 02    
+    STA $B0                          ; 8F9A4D 85 b0       
+    SEP #$20                         ; 8F9A4F e2 20       
+    LDA #$89                         ; 8F9A51 a9 89       
+    STA $C2                          ; 8F9A53 85 c2       
+    LDA #$7F                         ; 8F9A55 a9 7f       
+    STA $C6                          ; 8F9A57 85 c6       
+    REP #$20                         ; 8F9A59 c2 20       
+    JSL L_8F8EBF                     ; 8F9A5B 22 bf 8e 8f 
+    LDA #$20E0                       ; 8F9A5F a9 e0 20    
+    STA $B0                          ; 8F9A62 85 b0       
+    LDA #$0000                       ; 8F9A64 a9 00 00    
+    STA $C0                          ; 8F9A67 85 c0       
+    LDA #$0008                       ; 8F9A69 a9 08 00    
+    STA $C4                          ; 8F9A6C 85 c4       
+    SEP #$20                         ; 8F9A6E e2 20       
+    LDA #$7F                         ; 8F9A70 a9 7f       
+    STA $C2                          ; 8F9A72 85 c2       
+    REP #$20                         ; 8F9A74 c2 20       
+    JSL L_8F818F                     ; 8F9A76 22 8f 81 8f 
+    LDA #$000C                       ; 8F9A7A a9 0c 00    
+    STA $B0                          ; 8F9A7D 85 b0       
+    LDA #$0000                       ; 8F9A7F a9 00 00    
+    STA $B2                          ; 8F9A82 85 b2       
+    LDA #$FDDF                       ; 8F9A84 a9 df fd    
+    STA $C0                          ; 8F9A87 85 c0       
+    SEP #$20                         ; 8F9A89 e2 20       
+    LDA #$89                         ; 8F9A8B a9 89       
+    STA $C2                          ; 8F9A8D 85 c2       
+    REP #$20                         ; 8F9A8F c2 20       
+    JSL L_8F81E4                     ; 8F9A91 22 e4 81 8f 
+    LDA #$0202                       ; 8F9A95 a9 02 02    
+    STA $0312                        ; 8F9A98 8d 12 03    
+    RTS                              ; 8F9A9B 60          
 
-; --- $8FAC52 ---
+; --- $8FA459 ---
+L_8FA459:
+    JSL L_8F810E                     ; 8FA459 22 0e 81 8f 
+    LDA $04D8                        ; 8FA45D ad d8 04    
+    ASL A                            ; 8FA460 0a          
+    TAY                              ; 8FA461 a8          
+    LDA $0526                        ; 8FA462 ad 26 05    
+    STA $C0                          ; 8FA465 85 c0       
+    LDA #$008F                       ; 8FA467 a9 8f 00    
+    STA $C2                          ; 8FA46A 85 c2       
+    LDA [$C0],Y                      ; 8FA46C b7 c0       
+    STA $C0                          ; 8FA46E 85 c0       
+    LDA $051E                        ; 8FA470 ad 1e 05    
+    STA $B0                          ; 8FA473 85 b0       
+    LDA #$2010                       ; 8FA475 a9 10 20    
+    STA $B4                          ; 8FA478 85 b4       
+    JSR L_8F9780                     ; 8FA47A 20 80 97    
+    RTS                              ; 8FA47D 60          
+ModeMenu:
+    STZ $04D2                        ; 8FA47E 9c d2 04    
+    STZ $04D4                        ; 8FA481 9c d4 04    
+    LDA $B2                          ; 8FA484 a5 b2       
+    BEQ L_8FA493                     ; 8FA486 f0 0b       
+    DEC $04D4                        ; 8FA488 ce d4 04    
+    LDA #$3230                       ; 8FA48B a9 30 32    
+    STA $04E8                        ; 8FA48E 8d e8 04    
+    BRA L_8FA49C                     ; 8FA491 80 09       
+L_8FA493:
+    DEC $04D2                        ; 8FA493 ce d2 04    
+    LDA #$3030                       ; 8FA496 a9 30 30    
+    STA $04E8                        ; 8FA499 8d e8 04    
+L_8FA49C:
+    LDA $B4                          ; 8FA49C a5 b4       
+    STA $051A                        ; 8FA49E 8d 1a 05    
+    LDA #$0000                       ; 8FA4A1 a9 00 00    
+    STA $B6                          ; 8FA4A4 85 b6       
+    STZ $B4                          ; 8FA4A6 64 b4       
+    STZ $B0                          ; 8FA4A8 64 b0       
+    JSL L_85B8BB                     ; 8FA4AA 22 bb b8 85 
+    JSR L_8F9904                     ; 8FA4AE 20 04 99    
+    LDA #$A634                       ; 8FA4B1 a9 34 a6    
+    STA $C0                          ; 8FA4B4 85 c0       
+    STZ $C4                          ; 8FA4B6 64 c4       
+    LDA #$0200                       ; 8FA4B8 a9 00 02    
+    STA $B0                          ; 8FA4BB 85 b0       
+    SEP #$20                         ; 8FA4BD e2 20       
+    LDA #$82                         ; 8FA4BF a9 82       
+    STA $C2                          ; 8FA4C1 85 c2       
+    LDA #$7F                         ; 8FA4C3 a9 7f       
+    STA $C6                          ; 8FA4C5 85 c6       
+    REP #$20                         ; 8FA4C7 c2 20       
+    JSL L_8F8EBF                     ; 8FA4C9 22 bf 8e 8f 
+    LDA #$4000                       ; 8FA4CD a9 00 40    
+    STA $B0                          ; 8FA4D0 85 b0       
+    LDA #$0000                       ; 8FA4D2 a9 00 00    
+    STA $C0                          ; 8FA4D5 85 c0       
+    LDA #$6000                       ; 8FA4D7 a9 00 60    
+    STA $C4                          ; 8FA4DA 85 c4       
+    SEP #$20                         ; 8FA4DC e2 20       
+    LDA #$7F                         ; 8FA4DE a9 7f       
+    STA $C2                          ; 8FA4E0 85 c2       
+    REP #$20                         ; 8FA4E2 c2 20       
+    JSL L_8F818F                     ; 8FA4E4 22 8f 81 8f 
+    LDA #$0020                       ; 8FA4E8 a9 20 00    
+    STA $B0                          ; 8FA4EB 85 b0       
+    LDA #$0100                       ; 8FA4ED a9 00 01    
+    STA $B2                          ; 8FA4F0 85 b2       
+    LDA #$FBBE                       ; 8FA4F2 a9 be fb    
+    STA $C0                          ; 8FA4F5 85 c0       
+    SEP #$20                         ; 8FA4F7 e2 20       
+    LDA #$83                         ; 8FA4F9 a9 83       
+    STA $C2                          ; 8FA4FB 85 c2       
+    REP #$20                         ; 8FA4FD c2 20       
+    JSL L_8F81E4                     ; 8FA4FF 22 e4 81 8f 
+    JSR L_8F97B2                     ; 8FA503 20 b2 97    
+    STZ $0B58                        ; 8FA506 9c 58 0b    
+L_8FA509:
+    STZ $04D6                        ; 8FA509 9c d6 04    
+    STZ $04D8                        ; 8FA50C 9c d8 04    
+    LDA #$8A47                       ; 8FA50F a9 47 8a    
+    STA $04E2                        ; 8FA512 8d e2 04    
+    LDA #$0078                       ; 8FA515 a9 78 00    
+    STA $04E4                        ; 8FA518 8d e4 04    
+    STZ $04E6                        ; 8FA51B 9c e6 04    
+    STZ $04EA                        ; 8FA51E 9c ea 04    
+    LDA $051A                        ; 8FA521 ad 1a 05    
+    ASL A                            ; 8FA524 0a          
+    TAX                              ; 8FA525 aa          
+    LDA $8FA415,X                    ; 8FA526 bf 15 a4 8f 
+    STA $051C                        ; 8FA52A 8d 1c 05    
+    LDA $8FA41B,X                    ; 8FA52D bf 1b a4 8f 
+    STA $051E                        ; 8FA531 8d 1e 05    
+    LDA $8FA421,X                    ; 8FA534 bf 21 a4 8f 
+    STA $0520                        ; 8FA538 8d 20 05    
+    LDA $8FA427,X                    ; 8FA53B bf 27 a4 8f 
+    STA $0522                        ; 8FA53F 8d 22 05    
+    LDA $8FA42D,X                    ; 8FA542 bf 2d a4 8f 
+    STA $0526                        ; 8FA546 8d 26 05    
+    LDA $8FA433,X                    ; 8FA549 bf 33 a4 8f 
+    STA $0524                        ; 8FA54D 8d 24 05    
+    JSL L_8F811F                     ; 8FA550 22 1f 81 8f 
+    LDA #$FFFF                       ; 8FA554 a9 ff ff    
+L_8FA557:
+    INC A                            ; 8FA557 1a          
+    PHA                              ; 8FA558 48          
+    LDA $051A                        ; 8FA559 ad 1a 05    
+    STA $B0                          ; 8FA55C 85 b0       
+    PLA                              ; 8FA55E 68          
+    PHA                              ; 8FA55F 48          
+    STA $B2                          ; 8FA560 85 b2       
+    LDA #$2000                       ; 8FA562 a9 00 20    
+    STA $B4                          ; 8FA565 85 b4       
+    STZ $B6                          ; 8FA567 64 b6       
+    JSR L_8F969E                     ; 8FA569 20 9e 96    
+    PLA                              ; 8FA56C 68          
+    CMP $051C                        ; 8FA56D cd 1c 05    
+    BNE L_8FA557                     ; 8FA570 d0 e5       
+    JSR L_8FA459                     ; 8FA572 20 59 a4    
+    STZ $09F8                        ; 8FA575 9c f8 09    
+    LDA #$000F                       ; 8FA578 a9 0f 00    
+    STA $0384                        ; 8FA57B 8d 84 03    
+    JMP L_8FA635                     ; 8FA57E 4c 35 a6    
+L_8FA581:
+    JSL L_8584A5                     ; 8FA581 22 a5 84 85 
+    LDA $0104                        ; 8FA585 ad 04 01    
+    AND $04D2                        ; 8FA588 2d d2 04    
+    AND #$9080                       ; 8FA58B 29 80 90    
+    BNE L_8FA59E                     ; 8FA58E d0 0e       
+    LDA $010A                        ; 8FA590 ad 0a 01    
+    AND $04D4                        ; 8FA593 2d d4 04    
+    AND #$9080                       ; 8FA596 29 80 90    
+    BNE L_8FA59E                     ; 8FA599 d0 03       
+    JMP L_8FA635                     ; 8FA59B 4c 35 a6    
+L_8FA59E:
+    LDA #$000C                       ; 8FA59E a9 0c 00    
+    STA $B6                          ; 8FA5A1 85 b6       
+    LDA #$0009                       ; 8FA5A3 a9 09 00    
+    STA $B4                          ; 8FA5A6 85 b4       
+    STZ $B0                          ; 8FA5A8 64 b0       
+    JSL L_85B8BB                     ; 8FA5AA 22 bb b8 85 
+    LDX #$001E                       ; 8FA5AE a2 1e 00    
+L_8FA5B1:
+    JSL L_8584A5                     ; 8FA5B1 22 a5 84 85 
+    DEX                              ; 8FA5B5 ca          
+    BNE L_8FA5B1                     ; 8FA5B6 d0 f9       
+    LDA $04D8                        ; 8FA5B8 ad d8 04    
+    CMP #$0002                       ; 8FA5BB c9 02 00    
+    BNE L_8FA5CE                     ; 8FA5BE d0 0e       
+    STA $B0                          ; 8FA5C0 85 b0       
+    LDA $04D4                        ; 8FA5C2 ad d4 04    
+    STA $B2                          ; 8FA5C5 85 b2       
+    STZ $0370                        ; 8FA5C7 9c 70 03    
+    STZ $0372                        ; 8FA5CA 9c 72 03    
+    RTL                              ; 8FA5CD 6b          
+L_8FA5CE:
+    CMP #$0003                       ; 8FA5CE c9 03 00    
+    BNE L_8FA5DB                     ; 8FA5D1 d0 08       
+    STZ $B4                          ; 8FA5D3 64 b4       
+    JSR L_8FAD60                     ; 8FA5D5 20 60 ad    
+    JMP L_8FA509                     ; 8FA5D8 4c 09 a5    
+L_8FA5DB:
+    STA $B4                          ; 8FA5DB 85 b4       
+    LDA $04D4                        ; 8FA5DD ad d4 04    
+    STA $B2                          ; 8FA5E0 85 b2       
+    LDA $051A                        ; 8FA5E2 ad 1a 05    
+    BNE L_8FA5F0                     ; 8FA5E5 d0 09       
+    LDA $B4                          ; 8FA5E7 a5 b4       
+    INC A                            ; 8FA5E9 1a          
+    STA $051A                        ; 8FA5EA 8d 1a 05    
+    JMP L_8FA509                     ; 8FA5ED 4c 09 a5    
+L_8FA5F0:
+    DEC A                            ; 8FA5F0 3a          
+    BNE L_8FA602                     ; 8FA5F1 d0 0f       
+    LDA $B4                          ; 8FA5F3 a5 b4       
+    BEQ L_8FA602                     ; 8FA5F5 f0 0b       
+    JSL PasswordScreen               ; 8FA5F7 22 95 b6 8f 
+    LDA $B0                          ; 8FA5FB a5 b0       
+    BNE L_8FA602                     ; 8FA5FD d0 03       
+    JMP L_8FA509                     ; 8FA5FF 4c 09 a5    
+L_8FA602:
+    STZ $0ABC                        ; 8FA602 9c bc 0a    
+    STZ $0ABE                        ; 8FA605 9c be 0a    
+    LDA #$0003                       ; 8FA608 a9 03 00    
+    STA $0A42                        ; 8FA60B 8d 42 0a    
+    STA $0A44                        ; 8FA60E 8d 44 0a    
+    LDA $051A                        ; 8FA611 ad 1a 05    
+    DEC A                            ; 8FA614 3a          
+    STA $B0                          ; 8FA615 85 b0       
+    CMP #$0001                       ; 8FA617 c9 01 00    
+    BNE L_8FA62E                     ; 8FA61A d0 12       
+    LDA $B4                          ; 8FA61C a5 b4       
+    BNE L_8FA62E                     ; 8FA61E d0 0e       
+    LDA $04D2                        ; 8FA620 ad d2 04    
+    INC A                            ; 8FA623 1a          
+    STA $0ABC                        ; 8FA624 8d bc 0a    
+    LDA $04D4                        ; 8FA627 ad d4 04    
+    INC A                            ; 8FA62A 1a          
+    STA $0ABE                        ; 8FA62B 8d be 0a    
+L_8FA62E:
+    STZ $0370                        ; 8FA62E 9c 70 03    
+    STZ $0372                        ; 8FA631 9c 72 03    
+    RTL                              ; 8FA634 6b          
+L_8FA635:
+    LDA $0104                        ; 8FA635 ad 04 01    
+    AND $04D2                        ; 8FA638 2d d2 04    
+    AND #$2C00                       ; 8FA63B 29 00 2c    
+    STA $04E0                        ; 8FA63E 8d e0 04    
+    LDA $010A                        ; 8FA641 ad 0a 01    
+    AND $04D4                        ; 8FA644 2d d4 04    
+    AND #$2C00                       ; 8FA647 29 00 2c    
+    ORA $04E0                        ; 8FA64A 0d e0 04    
+    STA $04E0                        ; 8FA64D 8d e0 04    
+    LDA $04E0                        ; 8FA650 ad e0 04    
+    BNE L_8FA658                     ; 8FA653 d0 03       
+    JMP L_8FA6A0                     ; 8FA655 4c a0 a6    
+L_8FA658:
+    LDA #$000B                       ; 8FA658 a9 0b 00    
+    STA $B6                          ; 8FA65B 85 b6       
+    LDA #$0009                       ; 8FA65D a9 09 00    
+    STA $B4                          ; 8FA660 85 b4       
+    STZ $B0                          ; 8FA662 64 b0       
+    JSL L_85B8BB                     ; 8FA664 22 bb b8 85 
+    LDA $04E0                        ; 8FA668 ad e0 04    
+    AND #$0800                       ; 8FA66B 29 00 08    
+    BEQ L_8FA67E                     ; 8FA66E f0 0e       
+    DEC $04D8                        ; 8FA670 ce d8 04    
+    BPL L_8FA68C                     ; 8FA673 10 17       
+    LDA $0520                        ; 8FA675 ad 20 05    
+    DEC A                            ; 8FA678 3a          
+    STA $04D8                        ; 8FA679 8d d8 04    
+    BRA L_8FA68C                     ; 8FA67C 80 0e       
+L_8FA67E:
+    INC $04D8                        ; 8FA67E ee d8 04    
+    LDA $04D8                        ; 8FA681 ad d8 04    
+    CMP $0520                        ; 8FA684 cd 20 05    
+    BNE L_8FA68C                     ; 8FA687 d0 03       
+    STZ $04D8                        ; 8FA689 9c d8 04    
+L_8FA68C:
+    JSR L_8FA459                     ; 8FA68C 20 59 a4    
+    LDA #$0078                       ; 8FA68F a9 78 00    
+    STA $04E4                        ; 8FA692 8d e4 04    
+    STZ $04E6                        ; 8FA695 9c e6 04    
+    LDA #$8A47                       ; 8FA698 a9 47 8a    
+    STA $04E2                        ; 8FA69B 8d e2 04    
+    BRA L_8FA6C9                     ; 8FA69E 80 29       
+L_8FA6A0:
+    DEC $04E4                        ; 8FA6A0 ce e4 04    
+    BNE L_8FA6C9                     ; 8FA6A3 d0 24       
+    INC $04E6                        ; 8FA6A5 ee e6 04    
+    INC $04E6                        ; 8FA6A8 ee e6 04    
+    INC $04E6                        ; 8FA6AB ee e6 04    
+    INC $04E6                        ; 8FA6AE ee e6 04    
+L_8FA6B1:
+    LDX $04E6                        ; 8FA6B1 ae e6 04    
+    LDA $8F8671,X                    ; 8FA6B4 bf 71 86 8f 
+    BNE L_8FA6BF                     ; 8FA6B8 d0 05       
+    STZ $04E6                        ; 8FA6BA 9c e6 04    
+    BRA L_8FA6B1                     ; 8FA6BD 80 f2       
+L_8FA6BF:
+    STA $04E2                        ; 8FA6BF 8d e2 04    
+    LDA $8F8673,X                    ; 8FA6C2 bf 73 86 8f 
+    STA $04E4                        ; 8FA6C6 8d e4 04    
+L_8FA6C9:
+    LDA $0522                        ; 8FA6C9 ad 22 05    
+    STA $B0                          ; 8FA6CC 85 b0       
+    LDA $04D8                        ; 8FA6CE ad d8 04    
+    ASL A                            ; 8FA6D1 0a          
+    TAY                              ; 8FA6D2 a8          
+    LDA $0524                        ; 8FA6D3 ad 24 05    
+    STA $C0                          ; 8FA6D6 85 c0       
+    LDA #$008F                       ; 8FA6D8 a9 8f 00    
+    STA $C2                          ; 8FA6DB 85 c2       
+    LDA [$C0],Y                      ; 8FA6DD b7 c0       
+    STA $B2                          ; 8FA6DF 85 b2       
+    LDA $04E8                        ; 8FA6E1 ad e8 04    
+    STA $B4                          ; 8FA6E4 85 b4       
+    STZ $B6                          ; 8FA6E6 64 b6       
+    LDA $04E2                        ; 8FA6E8 ad e2 04    
+    STA $C0                          ; 8FA6EB 85 c0       
+    LDA #$008F                       ; 8FA6ED a9 8f 00    
+    STA $C2                          ; 8FA6F0 85 c2       
+    JSL L_8F84B8                     ; 8FA6F2 22 b8 84 8f 
+    JMP L_8FA581                     ; 8FA6F6 4c 81 a5    
+
+; --- $8FA781 ---
+L_8FA781:
+    LDA #$0005                       ; 8FA781 a9 05 00    
+    SEC                              ; 8FA784 38          
+    SBC $0538                        ; 8FA785 ed 38 05    
+    CMP #$0004                       ; 8FA788 c9 04 00    
+    BCS L_8FA78E                     ; 8FA78B b0 01       
+    DEC A                            ; 8FA78D 3a          
+L_8FA78E:
+    STA $0B38                        ; 8FA78E 8d 38 0b    
+    LDA $053A                        ; 8FA791 ad 3a 05    
+    STA $0B3A                        ; 8FA794 8d 3a 0b    
+    LDA $053C                        ; 8FA797 ad 3c 05    
+    ASL A                            ; 8FA79A 0a          
+    INC A                            ; 8FA79B 1a          
+    STA $0B3C                        ; 8FA79C 8d 3c 0b    
+    LDA $0540                        ; 8FA79F ad 40 05    
+    STA $0B3E                        ; 8FA7A2 8d 3e 0b    
+    LDA #$00FD                       ; 8FA7A5 a9 fd 00    
+    SEC                              ; 8FA7A8 38          
+    SBC $0B3E                        ; 8FA7A9 ed 3e 0b    
+    STA $B0                          ; 8FA7AC 85 b0       
+    JSL L_85B8BB                     ; 8FA7AE 22 bb b8 85 
+    RTS                              ; 8FA7B2 60          
+L_8FA7B3:
+    DEC $04E4                        ; 8FA7B3 ce e4 04    
+    BNE L_8FA7DC                     ; 8FA7B6 d0 24       
+    INC $04E6                        ; 8FA7B8 ee e6 04    
+    INC $04E6                        ; 8FA7BB ee e6 04    
+    INC $04E6                        ; 8FA7BE ee e6 04    
+    INC $04E6                        ; 8FA7C1 ee e6 04    
+L_8FA7C4:
+    LDX $04E6                        ; 8FA7C4 ae e6 04    
+    LDA $8F8671,X                    ; 8FA7C7 bf 71 86 8f 
+    BNE L_8FA7D2                     ; 8FA7CB d0 05       
+    STZ $04E6                        ; 8FA7CD 9c e6 04    
+    BRA L_8FA7C4                     ; 8FA7D0 80 f2       
+L_8FA7D2:
+    STA $04E2                        ; 8FA7D2 8d e2 04    
+    LDA $8F8673,X                    ; 8FA7D5 bf 73 86 8f 
+    STA $04E4                        ; 8FA7D9 8d e4 04    
+L_8FA7DC:
+    LDA $052A                        ; 8FA7DC ad 2a 05    
+    BNE L_8FA827                     ; 8FA7DF d0 46       
+    LDX #$0000                       ; 8FA7E1 a2 00 00    
+L_8FA7E4:
+    LDA #$E000                       ; 8FA7E4 a9 00 e0    
+    STA $0122,X                      ; 8FA7E7 9d 22 01    
+    LDA #$0000                       ; 8FA7EA a9 00 00    
+    STA $0124,X                      ; 8FA7ED 9d 24 01    
+    INX                              ; 8FA7F0 e8          
+    INX                              ; 8FA7F1 e8          
+    INX                              ; 8FA7F2 e8          
+    INX                              ; 8FA7F3 e8          
+    CPX #$0010                       ; 8FA7F4 e0 10 00    
+    BNE L_8FA7E4                     ; 8FA7F7 d0 eb       
+    LDA #$0000                       ; 8FA7F9 a9 00 00    
+    STA $B0                          ; 8FA7FC 85 b0       
+    LDA $04D8                        ; 8FA7FE ad d8 04    
+    ASL A                            ; 8FA801 0a          
+    TAY                              ; 8FA802 a8          
+    LDA $0534                        ; 8FA803 ad 34 05    
+    STA $C0                          ; 8FA806 85 c0       
+    LDA #$008F                       ; 8FA808 a9 8f 00    
+    STA $C2                          ; 8FA80B 85 c2       
+    LDA [$C0],Y                      ; 8FA80D b7 c0       
+    STA $B2                          ; 8FA80F 85 b2       
+    LDA $04E8                        ; 8FA811 ad e8 04    
+    STA $B4                          ; 8FA814 85 b4       
+    STZ $B6                          ; 8FA816 64 b6       
+    LDA $04E2                        ; 8FA818 ad e2 04    
+    STA $C0                          ; 8FA81B 85 c0       
+    LDA #$008F                       ; 8FA81D a9 8f 00    
+    STA $C2                          ; 8FA820 85 c2       
+    JSL L_8F84B8                     ; 8FA822 22 b8 84 8f 
+    RTS                              ; 8FA826 60          
+L_8FA827:
+    DEC $04EC                        ; 8FA827 ce ec 04    
+    BNE L_8FA850                     ; 8FA82A d0 24       
+    INC $04EE                        ; 8FA82C ee ee 04    
+    INC $04EE                        ; 8FA82F ee ee 04    
+    INC $04EE                        ; 8FA832 ee ee 04    
+    INC $04EE                        ; 8FA835 ee ee 04    
+L_8FA838:
+    LDX $04EE                        ; 8FA838 ae ee 04    
+    LDA $8F86AB,X                    ; 8FA83B bf ab 86 8f 
+    BNE L_8FA846                     ; 8FA83F d0 05       
+    STZ $04EE                        ; 8FA841 9c ee 04    
+    BRA L_8FA838                     ; 8FA844 80 f2       
+L_8FA846:
+    STA $04DE                        ; 8FA846 8d de 04    
+    LDA $8F86AD,X                    ; 8FA849 bf ad 86 8f 
+    STA $04EC                        ; 8FA84D 8d ec 04    
+L_8FA850:
+    LDA #$0020                       ; 8FA850 a9 20 00    
+    STA $B0                          ; 8FA853 85 b0       
+    LDA #$0010                       ; 8FA855 a9 10 00    
+    STA $B2                          ; 8FA858 85 b2       
+    LDA #$3030                       ; 8FA85A a9 30 30    
+    STA $B4                          ; 8FA85D 85 b4       
+    STZ $B6                          ; 8FA85F 64 b6       
+    LDA $04E2                        ; 8FA861 ad e2 04    
+    STA $C0                          ; 8FA864 85 c0       
+    LDA #$008F                       ; 8FA866 a9 8f 00    
+    STA $C2                          ; 8FA869 85 c2       
+    JSL L_8F84B8                     ; 8FA86B 22 b8 84 8f 
+    LDA #$00B0                       ; 8FA86F a9 b0 00    
+    STA $B0                          ; 8FA872 85 b0       
+    LDA #$0010                       ; 8FA874 a9 10 00    
+    STA $B2                          ; 8FA877 85 b2       
+    LDA #$3230                       ; 8FA879 a9 30 32    
+    STA $B4                          ; 8FA87C 85 b4       
+    LDA #$0004                       ; 8FA87E a9 04 00    
+    STA $B6                          ; 8FA881 85 b6       
+    LDA $04DE                        ; 8FA883 ad de 04    
+    STA $C0                          ; 8FA886 85 c0       
+    LDA #$008F                       ; 8FA888 a9 8f 00    
+    STA $C2                          ; 8FA88B 85 c2       
+    JSL L_8F84B8                     ; 8FA88D 22 b8 84 8f 
+    RTS                              ; 8FA891 60          
+L_8FA892:
+    JSL L_8F810E                     ; 8FA892 22 0e 81 8f 
+    LDA $04D8                        ; 8FA896 ad d8 04    
+    ASL A                            ; 8FA899 0a          
+    TAY                              ; 8FA89A a8          
+    LDA $0536                        ; 8FA89B ad 36 05    
+    BEQ L_8FA8BC                     ; 8FA89E f0 1c       
+    STA $C4                          ; 8FA8A0 85 c4       
+    LDA #$008F                       ; 8FA8A2 a9 8f 00    
+    STA $C6                          ; 8FA8A5 85 c6       
+    LDA [$C4],Y                      ; 8FA8A7 b7 c4       
+    STA $C0                          ; 8FA8A9 85 c0       
+    LDA $052E                        ; 8FA8AB ad 2e 05    
+    STA $C4                          ; 8FA8AE 85 c4       
+    LDA [$C4],Y                      ; 8FA8B0 b7 c4       
+    STA $B0                          ; 8FA8B2 85 b0       
+    LDA #$2010                       ; 8FA8B4 a9 10 20    
+    STA $B4                          ; 8FA8B7 85 b4       
+    JSR L_8F9780                     ; 8FA8B9 20 80 97    
+L_8FA8BC:
+    RTS                              ; 8FA8BC 60          
+L_8FA8BD:
+    LDA $052A                        ; 8FA8BD ad 2a 05    
+    BNE L_8FA8F7                     ; 8FA8C0 d0 35       
+    LDA #$0006                       ; 8FA8C2 a9 06 00    
+    LDX #$0000                       ; 8FA8C5 a2 00 00    
+    PHA                              ; 8FA8C8 48          
+L_8FA8C9:
+    LDA $052A                        ; 8FA8C9 ad 2a 05    
+    INC A                            ; 8FA8CC 1a          
+    INC A                            ; 8FA8CD 1a          
+    INC A                            ; 8FA8CE 1a          
+    STA $B0                          ; 8FA8CF 85 b0       
+    LDA #$2000                       ; 8FA8D1 a9 00 20    
+    STA $B4                          ; 8FA8D4 85 b4       
+    PLA                              ; 8FA8D6 68          
+    PHA                              ; 8FA8D7 48          
+    STA $B2                          ; 8FA8D8 85 b2       
+    PHX                              ; 8FA8DA da          
+    CPX #$0006                       ; 8FA8DB e0 06 00    
+    BNE L_8FA8E2                     ; 8FA8DE d0 02       
+    INX                              ; 8FA8E0 e8          
+    INX                              ; 8FA8E1 e8          
+L_8FA8E2:
+    LDA $0538,X                      ; 8FA8E2 bd 38 05    
+    STA $B6                          ; 8FA8E5 85 b6       
+    JSR L_8F969E                     ; 8FA8E7 20 9e 96    
+    PLX                              ; 8FA8EA fa          
+    PLA                              ; 8FA8EB 68          
+    INC A                            ; 8FA8EC 1a          
+    PHA                              ; 8FA8ED 48          
+    INX                              ; 8FA8EE e8          
+    INX                              ; 8FA8EF e8          
+    CPX #$0006                       ; 8FA8F0 e0 06 00    
+    BNE L_8FA8C9                     ; 8FA8F3 d0 d4       
+    PLA                              ; 8FA8F5 68          
+    RTS                              ; 8FA8F6 60          
+L_8FA8F7:
+    LDA #$0003                       ; 8FA8F7 a9 03 00    
+    LDX #$0000                       ; 8FA8FA a2 00 00    
+    PHA                              ; 8FA8FD 48          
+L_8FA8FE:
+    LDA $052A                        ; 8FA8FE ad 2a 05    
+    INC A                            ; 8FA901 1a          
+    INC A                            ; 8FA902 1a          
+    INC A                            ; 8FA903 1a          
+    STA $B0                          ; 8FA904 85 b0       
+    TXA                              ; 8FA906 8a          
+    LSR A                            ; 8FA907 4a          
+    LSR A                            ; 8FA908 4a          
+    CMP $04D8                        ; 8FA909 cd d8 04    
+    BNE L_8FA913                     ; 8FA90C d0 05       
+    LDA #$2400                       ; 8FA90E a9 00 24    
+    BRA L_8FA916                     ; 8FA911 80 03       
+L_8FA913:
+    LDA #$2000                       ; 8FA913 a9 00 20    
+L_8FA916:
+    STA $B4                          ; 8FA916 85 b4       
+    PLA                              ; 8FA918 68          
+    PHA                              ; 8FA919 48          
+    STA $B2                          ; 8FA91A 85 b2       
+    PHX                              ; 8FA91C da          
+    TXA                              ; 8FA91D 8a          
+    AND #$0002                       ; 8FA91E 29 02 00    
+    BEQ L_8FA92C                     ; 8FA921 f0 09       
+    TXA                              ; 8FA923 8a          
+    LSR A                            ; 8FA924 4a          
+    AND #$FFFE                       ; 8FA925 29 fe ff    
+    TAX                              ; 8FA928 aa          
+    LDA $0B20,X                      ; 8FA929 bd 20 0b    
+L_8FA92C:
+    STA $B6                          ; 8FA92C 85 b6       
+    PLX                              ; 8FA92E fa          
+    PHX                              ; 8FA92F da          
+    JSR L_8F969E                     ; 8FA930 20 9e 96    
+    PLX                              ; 8FA933 fa          
+    PLA                              ; 8FA934 68          
+    INC A                            ; 8FA935 1a          
+    PHA                              ; 8FA936 48          
+    INX                              ; 8FA937 e8          
+    INX                              ; 8FA938 e8          
+    LDA $0530                        ; 8FA939 ad 30 05    
+    CLC                              ; 8FA93C 18          
+    ADC #$0006                       ; 8FA93D 69 06 00    
+    ASL A                            ; 8FA940 0a          
+    STA $B0                          ; 8FA941 85 b0       
+    CPX $B0                          ; 8FA943 e4 b0       
+    BNE L_8FA8FE                     ; 8FA945 d0 b7       
+    PLA                              ; 8FA947 68          
+    LDA #$0010                       ; 8FA948 a9 10 00    
+    LDX #$0000                       ; 8FA94B a2 00 00    
+    PHA                              ; 8FA94E 48          
+L_8FA94F:
+    LDA $052A                        ; 8FA94F ad 2a 05    
+    INC A                            ; 8FA952 1a          
+    INC A                            ; 8FA953 1a          
+    INC A                            ; 8FA954 1a          
+    STA $B0                          ; 8FA955 85 b0       
+    TXA                              ; 8FA957 8a          
+    LSR A                            ; 8FA958 4a          
+    LSR A                            ; 8FA959 4a          
+    CMP $04F0                        ; 8FA95A cd f0 04    
+    BNE L_8FA964                     ; 8FA95D d0 05       
+    LDA #$2400                       ; 8FA95F a9 00 24    
+    BRA L_8FA967                     ; 8FA962 80 03       
+L_8FA964:
+    LDA #$2000                       ; 8FA964 a9 00 20    
+L_8FA967:
+    STA $B4                          ; 8FA967 85 b4       
+    PLA                              ; 8FA969 68          
+    PHA                              ; 8FA96A 48          
+    STA $B2                          ; 8FA96B 85 b2       
+    PHX                              ; 8FA96D da          
+    TXA                              ; 8FA96E 8a          
+    AND #$0002                       ; 8FA96F 29 02 00    
+    BEQ L_8FA97D                     ; 8FA972 f0 09       
+    TXA                              ; 8FA974 8a          
+    LSR A                            ; 8FA975 4a          
+    AND #$FFFE                       ; 8FA976 29 fe ff    
+    TAX                              ; 8FA979 aa          
+    LDA $0B2C,X                      ; 8FA97A bd 2c 0b    
+L_8FA97D:
+    STA $B6                          ; 8FA97D 85 b6       
+    PLX                              ; 8FA97F fa          
+    PHX                              ; 8FA980 da          
+    JSR L_8F969E                     ; 8FA981 20 9e 96    
+    PLX                              ; 8FA984 fa          
+    PLA                              ; 8FA985 68          
+    INC A                            ; 8FA986 1a          
+    PHA                              ; 8FA987 48          
+    INX                              ; 8FA988 e8          
+    INX                              ; 8FA989 e8          
+    LDA $0532                        ; 8FA98A ad 32 05    
+    CLC                              ; 8FA98D 18          
+    ADC #$0006                       ; 8FA98E 69 06 00    
+    ASL A                            ; 8FA991 0a          
+    STA $B0                          ; 8FA992 85 b0       
+    CPX $B0                          ; 8FA994 e4 b0       
+    BNE L_8FA94F                     ; 8FA996 d0 b7       
+    PLA                              ; 8FA998 68          
+    RTS                              ; 8FA999 60          
+L_8FA99A:
+    LDA #$0002                       ; 8FA99A a9 02 00    
+    STA $B4                          ; 8FA99D 85 b4       
+    LDA $0104                        ; 8FA99F ad 04 01    
+    AND #$9F80                       ; 8FA9A2 29 80 9f    
+    STA $04E0                        ; 8FA9A5 8d e0 04    
+    BEQ L_8FA9B9                     ; 8FA9A8 f0 0f       
+    LDA #$0078                       ; 8FA9AA a9 78 00    
+    STA $04E4                        ; 8FA9AD 8d e4 04    
+    STZ $04E6                        ; 8FA9B0 9c e6 04    
+    LDA #$8A47                       ; 8FA9B3 a9 47 8a    
+    STA $04E2                        ; 8FA9B6 8d e2 04    
+L_8FA9B9:
+    LDA $010A                        ; 8FA9B9 ad 0a 01    
+    AND #$9F80                       ; 8FA9BC 29 80 9f    
+    STA $04DC                        ; 8FA9BF 8d dc 04    
+    BEQ L_8FA9D3                     ; 8FA9C2 f0 0f       
+    LDA #$0078                       ; 8FA9C4 a9 78 00    
+    STA $04EC                        ; 8FA9C7 8d ec 04    
+    STZ $04EE                        ; 8FA9CA 9c ee 04    
+    LDA #$8915                       ; 8FA9CD a9 15 89    
+    STA $04DE                        ; 8FA9D0 8d de 04    
+L_8FA9D3:
+    LDA $052A                        ; 8FA9D3 ad 2a 05    
+    BEQ L_8FA9DB                     ; 8FA9D6 f0 03       
+    JMP L_8FAAC1                     ; 8FA9D8 4c c1 aa    
+L_8FA9DB:
+    LDA $04E0                        ; 8FA9DB ad e0 04    
+    AND $04D2                        ; 8FA9DE 2d d2 04    
+    STA $04E0                        ; 8FA9E1 8d e0 04    
+    LDA $04DC                        ; 8FA9E4 ad dc 04    
+    AND $04D4                        ; 8FA9E7 2d d4 04    
+    STA $04DC                        ; 8FA9EA 8d dc 04    
+    ORA $04E0                        ; 8FA9ED 0d e0 04    
+    STA $04E0                        ; 8FA9F0 8d e0 04    
+    BNE L_8FA9F8                     ; 8FA9F3 d0 03       
+    JMP L_8FAAC0                     ; 8FA9F5 4c c0 aa    
+L_8FA9F8:
+    LDA $04E0                        ; 8FA9F8 ad e0 04    
+    AND #$0800                       ; 8FA9FB 29 00 08    
+    BEQ L_8FAA1C                     ; 8FA9FE f0 1c       
+    LDA #$000B                       ; 8FAA00 a9 0b 00    
+    STA $B6                          ; 8FAA03 85 b6       
+    LDA #$0009                       ; 8FAA05 a9 09 00    
+    STA $B4                          ; 8FAA08 85 b4       
+    STZ $B0                          ; 8FAA0A 64 b0       
+    JSL L_85B8BB                     ; 8FAA0C 22 bb b8 85 
+    DEC $04D8                        ; 8FAA10 ce d8 04    
+    BPL L_8FAA1C                     ; 8FAA13 10 07       
+    LDA $0530                        ; 8FAA15 ad 30 05    
+    DEC A                            ; 8FAA18 3a          
+    STA $04D8                        ; 8FAA19 8d d8 04    
+L_8FAA1C:
+    LDA $04E0                        ; 8FAA1C ad e0 04    
+    AND #$0400                       ; 8FAA1F 29 00 04    
+    BEQ L_8FAA42                     ; 8FAA22 f0 1e       
+    LDA #$000B                       ; 8FAA24 a9 0b 00    
+    STA $B6                          ; 8FAA27 85 b6       
+    LDA #$0009                       ; 8FAA29 a9 09 00    
+    STA $B4                          ; 8FAA2C 85 b4       
+    STZ $B0                          ; 8FAA2E 64 b0       
+    JSL L_85B8BB                     ; 8FAA30 22 bb b8 85 
+    INC $04D8                        ; 8FAA34 ee d8 04    
+    LDA $04D8                        ; 8FAA37 ad d8 04    
+    CMP $0530                        ; 8FAA3A cd 30 05    
+    BNE L_8FAA42                     ; 8FAA3D d0 03       
+    STZ $04D8                        ; 8FAA3F 9c d8 04    
+L_8FAA42:
+    LDA $04D8                        ; 8FAA42 ad d8 04    
+    CMP #$0003                       ; 8FAA45 c9 03 00    
+    BCS L_8FAAA2                     ; 8FAA48 b0 58       
+    LDA $04E0                        ; 8FAA4A ad e0 04    
+    AND #$0200                       ; 8FAA4D 29 00 02    
+    BEQ L_8FAA75                     ; 8FAA50 f0 23       
+    LDA $04D8                        ; 8FAA52 ad d8 04    
+    ASL A                            ; 8FAA55 0a          
+    TAX                              ; 8FAA56 aa          
+    LDA $0538,X                      ; 8FAA57 bd 38 05    
+    DEC A                            ; 8FAA5A 3a          
+    BPL L_8FAA62                     ; 8FAA5B 10 05       
+    LDA $8FA72B,X                    ; 8FAA5D bf 2b a7 8f 
+    DEC A                            ; 8FAA61 3a          
+L_8FAA62:
+    STA $0538,X                      ; 8FAA62 9d 38 05    
+    LDA #$000B                       ; 8FAA65 a9 0b 00    
+    STA $B6                          ; 8FAA68 85 b6       
+    LDA #$0009                       ; 8FAA6A a9 09 00    
+    STA $B4                          ; 8FAA6D 85 b4       
+    STZ $B0                          ; 8FAA6F 64 b0       
+    JSL L_85B8BB                     ; 8FAA71 22 bb b8 85 
+L_8FAA75:
+    LDA $04E0                        ; 8FAA75 ad e0 04    
+    AND #$8180                       ; 8FAA78 29 80 81    
+    BEQ L_8FAAA2                     ; 8FAA7B f0 25       
+    LDA $04D8                        ; 8FAA7D ad d8 04    
+    ASL A                            ; 8FAA80 0a          
+    TAX                              ; 8FAA81 aa          
+    LDA $0538,X                      ; 8FAA82 bd 38 05    
+    INC A                            ; 8FAA85 1a          
+    CMP $8FA72B,X                    ; 8FAA86 df 2b a7 8f 
+    BCC L_8FAA8F                     ; 8FAA8A 90 03       
+    LDA #$0000                       ; 8FAA8C a9 00 00    
+L_8FAA8F:
+    STA $0538,X                      ; 8FAA8F 9d 38 05    
+    LDA #$000B                       ; 8FAA92 a9 0b 00    
+    STA $B6                          ; 8FAA95 85 b6       
+    LDA #$0009                       ; 8FAA97 a9 09 00    
+    STA $B4                          ; 8FAA9A 85 b4       
+    STZ $B0                          ; 8FAA9C 64 b0       
+    JSL L_85B8BB                     ; 8FAA9E 22 bb b8 85 
+L_8FAAA2:
+    LDA $04E0                        ; 8FAAA2 ad e0 04    
+    AND #$9080                       ; 8FAAA5 29 80 90    
+    BEQ L_8FAAC0                     ; 8FAAA8 f0 16       
+    STZ $B4                          ; 8FAAAA 64 b4       
+    LDA $04D8                        ; 8FAAAC ad d8 04    
+    CMP #$0004                       ; 8FAAAF c9 04 00    
+    BEQ L_8FAAC0                     ; 8FAAB2 f0 0c       
+    INC $B4                          ; 8FAAB4 e6 b4       
+    CMP #$0003                       ; 8FAAB6 c9 03 00    
+    BEQ L_8FAAC0                     ; 8FAAB9 f0 05       
+    INC $B4                          ; 8FAABB e6 b4       
+    JSR L_8FA781                     ; 8FAABD 20 81 a7    
+L_8FAAC0:
+    RTS                              ; 8FAAC0 60          
+L_8FAAC1:
+    LDA $04E0                        ; 8FAAC1 ad e0 04    
+    BNE L_8FAAC9                     ; 8FAAC4 d0 03       
+    JMP L_8FAB89                     ; 8FAAC6 4c 89 ab    
+L_8FAAC9:
+    LDA $04E0                        ; 8FAAC9 ad e0 04    
+    AND #$0800                       ; 8FAACC 29 00 08    
+    BEQ L_8FAAED                     ; 8FAACF f0 1c       
+    LDA #$000B                       ; 8FAAD1 a9 0b 00    
+    STA $B6                          ; 8FAAD4 85 b6       
+    LDA #$0009                       ; 8FAAD6 a9 09 00    
+    STA $B4                          ; 8FAAD9 85 b4       
+    STZ $B0                          ; 8FAADB 64 b0       
+    JSL L_85B8BB                     ; 8FAADD 22 bb b8 85 
+    DEC $04D8                        ; 8FAAE1 ce d8 04    
+    BPL L_8FAAED                     ; 8FAAE4 10 07       
+    LDA $0530                        ; 8FAAE6 ad 30 05    
+    DEC A                            ; 8FAAE9 3a          
+    STA $04D8                        ; 8FAAEA 8d d8 04    
+L_8FAAED:
+    LDA $04E0                        ; 8FAAED ad e0 04    
+    AND #$0400                       ; 8FAAF0 29 00 04    
+    BEQ L_8FAB13                     ; 8FAAF3 f0 1e       
+    LDA #$000B                       ; 8FAAF5 a9 0b 00    
+    STA $B6                          ; 8FAAF8 85 b6       
+    LDA #$0009                       ; 8FAAFA a9 09 00    
+    STA $B4                          ; 8FAAFD 85 b4       
+    STZ $B0                          ; 8FAAFF 64 b0       
+    JSL L_85B8BB                     ; 8FAB01 22 bb b8 85 
+    INC $04D8                        ; 8FAB05 ee d8 04    
+    LDA $04D8                        ; 8FAB08 ad d8 04    
+    CMP $0530                        ; 8FAB0B cd 30 05    
+    BNE L_8FAB13                     ; 8FAB0E d0 03       
+    STZ $04D8                        ; 8FAB10 9c d8 04    
+L_8FAB13:
+    LDA $04D8                        ; 8FAB13 ad d8 04    
+    CMP #$0006                       ; 8FAB16 c9 06 00    
+    BEQ L_8FAB73                     ; 8FAB19 f0 58       
+    LDA $04E0                        ; 8FAB1B ad e0 04    
+    AND #$0200                       ; 8FAB1E 29 00 02    
+    BEQ L_8FAB46                     ; 8FAB21 f0 23       
+    LDA #$000B                       ; 8FAB23 a9 0b 00    
+    STA $B6                          ; 8FAB26 85 b6       
+    LDA #$0009                       ; 8FAB28 a9 09 00    
+    STA $B4                          ; 8FAB2B 85 b4       
+    STZ $B0                          ; 8FAB2D 64 b0       
+    JSL L_85B8BB                     ; 8FAB2F 22 bb b8 85 
+    LDA $04D8                        ; 8FAB33 ad d8 04    
+    ASL A                            ; 8FAB36 0a          
+    TAX                              ; 8FAB37 aa          
+    LDA $0B20,X                      ; 8FAB38 bd 20 0b    
+    DEC A                            ; 8FAB3B 3a          
+    BPL L_8FAB43                     ; 8FAB3C 10 05       
+    LDA $8FA735,X                    ; 8FAB3E bf 35 a7 8f 
+    DEC A                            ; 8FAB42 3a          
+L_8FAB43:
+    STA $0B20,X                      ; 8FAB43 9d 20 0b    
+L_8FAB46:
+    LDA $04E0                        ; 8FAB46 ad e0 04    
+    AND #$8180                       ; 8FAB49 29 80 81    
+    BEQ L_8FAB73                     ; 8FAB4C f0 25       
+    LDA #$000B                       ; 8FAB4E a9 0b 00    
+    STA $B6                          ; 8FAB51 85 b6       
+    LDA #$0009                       ; 8FAB53 a9 09 00    
+    STA $B4                          ; 8FAB56 85 b4       
+    STZ $B0                          ; 8FAB58 64 b0       
+    JSL L_85B8BB                     ; 8FAB5A 22 bb b8 85 
+    LDA $04D8                        ; 8FAB5E ad d8 04    
+    ASL A                            ; 8FAB61 0a          
+    TAX                              ; 8FAB62 aa          
+    LDA $0B20,X                      ; 8FAB63 bd 20 0b    
+    INC A                            ; 8FAB66 1a          
+    CMP $8FA735,X                    ; 8FAB67 df 35 a7 8f 
+    BCC L_8FAB70                     ; 8FAB6B 90 03       
+    LDA #$0000                       ; 8FAB6D a9 00 00    
+L_8FAB70:
+    STA $0B20,X                      ; 8FAB70 9d 20 0b    
+L_8FAB73:
+    LDA $04E0                        ; 8FAB73 ad e0 04    
+    AND #$9080                       ; 8FAB76 29 80 90    
+    BEQ L_8FAB89                     ; 8FAB79 f0 0e       
+    STZ $B4                          ; 8FAB7B 64 b4       
+    LDA $04D8                        ; 8FAB7D ad d8 04    
+    CMP #$0006                       ; 8FAB80 c9 06 00    
+    BEQ L_8FAB89                     ; 8FAB83 f0 04       
+    INC $B4                          ; 8FAB85 e6 b4       
+    INC $B4                          ; 8FAB87 e6 b4       
+L_8FAB89:
+    LDA $04DC                        ; 8FAB89 ad dc 04    
+    BNE L_8FAB91                     ; 8FAB8C d0 03       
+    JMP L_8FAC51                     ; 8FAB8E 4c 51 ac    
+L_8FAB91:
+    LDA $04DC                        ; 8FAB91 ad dc 04    
+    AND #$0800                       ; 8FAB94 29 00 08    
+    BEQ L_8FABB5                     ; 8FAB97 f0 1c       
+    LDA #$000B                       ; 8FAB99 a9 0b 00    
+    STA $B6                          ; 8FAB9C 85 b6       
+    LDA #$0009                       ; 8FAB9E a9 09 00    
+    STA $B4                          ; 8FABA1 85 b4       
+    STZ $B0                          ; 8FABA3 64 b0       
+    JSL L_85B8BB                     ; 8FABA5 22 bb b8 85 
+    DEC $04F0                        ; 8FABA9 ce f0 04    
+    BPL L_8FABB5                     ; 8FABAC 10 07       
+    LDA $0532                        ; 8FABAE ad 32 05    
+    DEC A                            ; 8FABB1 3a          
+    STA $04F0                        ; 8FABB2 8d f0 04    
+L_8FABB5:
+    LDA $04DC                        ; 8FABB5 ad dc 04    
+    AND #$0400                       ; 8FABB8 29 00 04    
+    BEQ L_8FABDB                     ; 8FABBB f0 1e       
+    LDA #$000B                       ; 8FABBD a9 0b 00    
+    STA $B6                          ; 8FABC0 85 b6       
+    LDA #$0009                       ; 8FABC2 a9 09 00    
+    STA $B4                          ; 8FABC5 85 b4       
+    STZ $B0                          ; 8FABC7 64 b0       
+    JSL L_85B8BB                     ; 8FABC9 22 bb b8 85 
+    INC $04F0                        ; 8FABCD ee f0 04    
+    LDA $04F0                        ; 8FABD0 ad f0 04    
+    CMP $0532                        ; 8FABD3 cd 32 05    
+    BNE L_8FABDB                     ; 8FABD6 d0 03       
+    STZ $04F0                        ; 8FABD8 9c f0 04    
+L_8FABDB:
+    LDA $04F0                        ; 8FABDB ad f0 04    
+    CMP #$0006                       ; 8FABDE c9 06 00    
+    BEQ L_8FAC3B                     ; 8FABE1 f0 58       
+    LDA $04DC                        ; 8FABE3 ad dc 04    
+    AND #$0200                       ; 8FABE6 29 00 02    
+    BEQ L_8FAC0E                     ; 8FABE9 f0 23       
+    LDA #$000B                       ; 8FABEB a9 0b 00    
+    STA $B6                          ; 8FABEE 85 b6       
+    LDA #$0009                       ; 8FABF0 a9 09 00    
+    STA $B4                          ; 8FABF3 85 b4       
+    STZ $B0                          ; 8FABF5 64 b0       
+    JSL L_85B8BB                     ; 8FABF7 22 bb b8 85 
+    LDA $04F0                        ; 8FABFB ad f0 04    
+    ASL A                            ; 8FABFE 0a          
+    TAX                              ; 8FABFF aa          
+    LDA $0B2C,X                      ; 8FAC00 bd 2c 0b    
+    DEC A                            ; 8FAC03 3a          
+    BPL L_8FAC0B                     ; 8FAC04 10 05       
+    LDA $8FA735,X                    ; 8FAC06 bf 35 a7 8f 
+    DEC A                            ; 8FAC0A 3a          
+L_8FAC0B:
+    STA $0B2C,X                      ; 8FAC0B 9d 2c 0b    
+L_8FAC0E:
+    LDA $04DC                        ; 8FAC0E ad dc 04    
+    AND #$8180                       ; 8FAC11 29 80 81    
+    BEQ L_8FAC3B                     ; 8FAC14 f0 25       
+    LDA #$000B                       ; 8FAC16 a9 0b 00    
+    STA $B6                          ; 8FAC19 85 b6       
+    LDA #$0009                       ; 8FAC1B a9 09 00    
+    STA $B4                          ; 8FAC1E 85 b4       
+    STZ $B0                          ; 8FAC20 64 b0       
+    JSL L_85B8BB                     ; 8FAC22 22 bb b8 85 
+    LDA $04F0                        ; 8FAC26 ad f0 04    
+    ASL A                            ; 8FAC29 0a          
+    TAX                              ; 8FAC2A aa          
+    LDA $0B2C,X                      ; 8FAC2B bd 2c 0b    
+    INC A                            ; 8FAC2E 1a          
+    CMP $8FA735,X                    ; 8FAC2F df 35 a7 8f 
+    BCC L_8FAC38                     ; 8FAC33 90 03       
+    LDA #$0000                       ; 8FAC35 a9 00 00    
+L_8FAC38:
+    STA $0B2C,X                      ; 8FAC38 9d 2c 0b    
+L_8FAC3B:
+    LDA $04DC                        ; 8FAC3B ad dc 04    
+    AND #$9080                       ; 8FAC3E 29 80 90    
+    BEQ L_8FAC51                     ; 8FAC41 f0 0e       
+    STZ $B4                          ; 8FAC43 64 b4       
+    LDA $04F0                        ; 8FAC45 ad f0 04    
+    CMP #$0006                       ; 8FAC48 c9 06 00    
+    BEQ L_8FAC51                     ; 8FAC4B f0 04       
+    INC $B4                          ; 8FAC4D e6 b4       
+    INC $B4                          ; 8FAC4F e6 b4       
+L_8FAC51:
+    RTS                              ; 8FAC51 60          
 L_8FAC52:
     LDA #$0000                       ; 8FAC52 a9 00 00    
     TAX                              ; 8FAC55 aa          
@@ -19252,8 +20256,137 @@ L_8FAD12:
     JMP L_8FAC67                     ; 8FAD2E 4c 67 ac    
 L_8FAD31:
     RTS                              ; 8FAD31 60          
-
-; --- $8FAE6B ---
+L_8FAD32:
+    LDA #$000C                       ; 8FAD32 a9 0c 00    
+    STA $B6                          ; 8FAD35 85 b6       
+    LDA #$0009                       ; 8FAD37 a9 09 00    
+    STA $B4                          ; 8FAD3A 85 b4       
+    STZ $B0                          ; 8FAD3C 64 b0       
+    JSL L_85B8BB                     ; 8FAD3E 22 bb b8 85 
+    LDX #$001E                       ; 8FAD42 a2 1e 00    
+L_8FAD45:
+    JSL L_8584A5                     ; 8FAD45 22 a5 84 85 
+    DEX                              ; 8FAD49 ca          
+    BNE L_8FAD45                     ; 8FAD4A d0 f9       
+    LDA #$0000                       ; 8FAD4C a9 00 00    
+    STA $B6                          ; 8FAD4F 85 b6       
+    STZ $B4                          ; 8FAD51 64 b4       
+    STZ $B0                          ; 8FAD53 64 b0       
+    JSL L_85B8BB                     ; 8FAD55 22 bb b8 85 
+    JSR L_8FAC52                     ; 8FAD59 20 52 ac    
+    JSR L_8FA781                     ; 8FAD5C 20 81 a7    
+    RTS                              ; 8FAD5F 60          
+L_8FAD60:
+    JSL L_8584A5                     ; 8FAD60 22 a5 84 85 
+    JSL L_8584A5                     ; 8FAD64 22 a5 84 85 
+    LDA #$0005                       ; 8FAD68 a9 05 00    
+    SEC                              ; 8FAD6B 38          
+    SBC $0B38                        ; 8FAD6C ed 38 0b    
+    CMP #$0002                       ; 8FAD6F c9 02 00    
+    BCC L_8FAD75                     ; 8FAD72 90 01       
+    DEC A                            ; 8FAD74 3a          
+L_8FAD75:
+    STA $0538                        ; 8FAD75 8d 38 05    
+    LDA $0B3A                        ; 8FAD78 ad 3a 0b    
+    STA $053A                        ; 8FAD7B 8d 3a 05    
+    LDA $0B3C                        ; 8FAD7E ad 3c 0b    
+    LSR A                            ; 8FAD81 4a          
+    STA $053C                        ; 8FAD82 8d 3c 05    
+    LDA $0B3E                        ; 8FAD85 ad 3e 0b    
+    STA $0540                        ; 8FAD88 8d 40 05    
+    LDA $B4                          ; 8FAD8B a5 b4       
+    AND #$0001                       ; 8FAD8D 29 01 00    
+    STA $052A                        ; 8FAD90 8d 2a 05    
+    ASL A                            ; 8FAD93 0a          
+    TAX                              ; 8FAD94 aa          
+    LDA $8FA6F9,X                    ; 8FAD95 bf f9 a6 8f 
+    STA $052C                        ; 8FAD99 8d 2c 05    
+    LDA $8FA6FD,X                    ; 8FAD9C bf fd a6 8f 
+    STA $052E                        ; 8FADA0 8d 2e 05    
+    LDA $8FA701,X                    ; 8FADA3 bf 01 a7 8f 
+    STA $0530                        ; 8FADA7 8d 30 05    
+    STA $0532                        ; 8FADAA 8d 32 05    
+    LDA $8FA705,X                    ; 8FADAD bf 05 a7 8f 
+    STA $0536                        ; 8FADB1 8d 36 05    
+    LDA $8FA709,X                    ; 8FADB4 bf 09 a7 8f 
+    STA $0534                        ; 8FADB8 8d 34 05    
+    LDA $052A                        ; 8FADBB ad 2a 05    
+    BEQ L_8FADD4                     ; 8FADBE f0 14       
+    LDA $0530                        ; 8FADC0 ad 30 05    
+    SEC                              ; 8FADC3 38          
+    SBC $04D2                        ; 8FADC4 ed d2 04    
+    STA $0530                        ; 8FADC7 8d 30 05    
+    LDA $0532                        ; 8FADCA ad 32 05    
+    SEC                              ; 8FADCD 38          
+    SBC $04D4                        ; 8FADCE ed d4 04    
+    STA $0532                        ; 8FADD1 8d 32 05    
+L_8FADD4:
+    STZ $04D6                        ; 8FADD4 9c d6 04    
+    STZ $04D8                        ; 8FADD7 9c d8 04    
+    STZ $04F0                        ; 8FADDA 9c f0 04    
+    LDA #$8A47                       ; 8FADDD a9 47 8a    
+    STA $04E2                        ; 8FADE0 8d e2 04    
+    LDA #$8915                       ; 8FADE3 a9 15 89    
+    STA $04DE                        ; 8FADE6 8d de 04    
+    LDA #$0078                       ; 8FADE9 a9 78 00    
+    STA $04E4                        ; 8FADEC 8d e4 04    
+    STA $04EC                        ; 8FADEF 8d ec 04    
+    STZ $04E6                        ; 8FADF2 9c e6 04    
+    STZ $04EE                        ; 8FADF5 9c ee 04    
+    STZ $04EA                        ; 8FADF8 9c ea 04    
+    JSL L_8F811F                     ; 8FADFB 22 1f 81 8f 
+    LDA #$FFFF                       ; 8FADFF a9 ff ff    
+L_8FAE02:
+    INC A                            ; 8FAE02 1a          
+    PHA                              ; 8FAE03 48          
+    LDA $052A                        ; 8FAE04 ad 2a 05    
+    INC A                            ; 8FAE07 1a          
+    INC A                            ; 8FAE08 1a          
+    INC A                            ; 8FAE09 1a          
+    STA $B0                          ; 8FAE0A 85 b0       
+    PLA                              ; 8FAE0C 68          
+    PHA                              ; 8FAE0D 48          
+    STA $B2                          ; 8FAE0E 85 b2       
+    LDA #$2000                       ; 8FAE10 a9 00 20    
+    STA $B4                          ; 8FAE13 85 b4       
+    STZ $B6                          ; 8FAE15 64 b6       
+    JSR L_8F969E                     ; 8FAE17 20 9e 96    
+    PLA                              ; 8FAE1A 68          
+    CMP $052C                        ; 8FAE1B cd 2c 05    
+    BNE L_8FAE02                     ; 8FAE1E d0 e2       
+    JSR L_8FA892                     ; 8FAE20 20 92 a8    
+    LDA #$000F                       ; 8FAE23 a9 0f 00    
+    STA $0384                        ; 8FAE26 8d 84 03    
+    BRA L_8FAE2F                     ; 8FAE29 80 04       
+L_8FAE2B:
+    JSL L_8584A5                     ; 8FAE2B 22 a5 84 85 
+L_8FAE2F:
+    JSR L_8FA7B3                     ; 8FAE2F 20 b3 a7    
+    JSR L_8FA892                     ; 8FAE32 20 92 a8    
+    JSR L_8FA8BD                     ; 8FAE35 20 bd a8    
+    JSR L_8FA99A                     ; 8FAE38 20 9a a9    
+    LDA $B4                          ; 8FAE3B a5 b4       
+    BNE L_8FAE42                     ; 8FAE3D d0 03       
+    JMP L_8FAD32                     ; 8FAE3F 4c 32 ad    
+L_8FAE42:
+    DEC A                            ; 8FAE42 3a          
+    BNE L_8FAE68                     ; 8FAE43 d0 23       
+    JSR L_8FA781                     ; 8FAE45 20 81 a7    
+    LDA #$000C                       ; 8FAE48 a9 0c 00    
+    STA $B6                          ; 8FAE4B 85 b6       
+    LDA #$0009                       ; 8FAE4D a9 09 00    
+    STA $B4                          ; 8FAE50 85 b4       
+    STZ $B0                          ; 8FAE52 64 b0       
+    JSL L_85B8BB                     ; 8FAE54 22 bb b8 85 
+    LDX #$001E                       ; 8FAE58 a2 1e 00    
+L_8FAE5B:
+    JSL L_8584A5                     ; 8FAE5B 22 a5 84 85 
+    DEX                              ; 8FAE5F ca          
+    BNE L_8FAE5B                     ; 8FAE60 d0 f9       
+    JSR L_8FAD60                     ; 8FAE62 20 60 ad    
+    JMP L_8FAD60                     ; 8FAE65 4c 60 ad    
+L_8FAE68:
+    JMP L_8FAE2B                     ; 8FAE68 4c 2b ae    
 L_8FAE6B:
     LDA $B0                          ; 8FAE6B a5 b0       
     AND #$000F                       ; 8FAE6D 29 0f 00    
@@ -19987,6 +21120,561 @@ L_8FB530:
     STA $04DE                        ; 8FB534 8d de 04     ?
 L_8FB537:
     JMP L_8FB405                     ; 8FB537 4c 05 b4     ?
+
+; --- $8FB5EE ---
+L_8FB5EE:
+    LDX #$0000                       ; 8FB5EE a2 00 00    
+L_8FB5F1:
+    LDA $052A,X                      ; 8FB5F1 bd 2a 05    
+    STA $B0                          ; 8FB5F4 85 b0       
+    LDA $04D8                        ; 8FB5F6 ad d8 04    
+    CMP #$0022                       ; 8FB5F9 c9 22 00    
+    BEQ L_8FB611                     ; 8FB5FC f0 13       
+    TXA                              ; 8FB5FE 8a          
+    LSR A                            ; 8FB5FF 4a          
+    CMP $04EC                        ; 8FB600 cd ec 04    
+    BNE L_8FB611                     ; 8FB603 d0 0c       
+    LDA $04EA                        ; 8FB605 ad ea 04    
+    AND #$0001                       ; 8FB608 29 01 00    
+    BNE L_8FB611                     ; 8FB60B d0 04       
+    STZ $B4                          ; 8FB60D 64 b4       
+    BRA L_8FB616                     ; 8FB60F 80 05       
+L_8FB611:
+    LDA #$2000                       ; 8FB611 a9 00 20    
+    STA $B4                          ; 8FB614 85 b4       
+L_8FB616:
+    TXA                              ; 8FB616 8a          
+    ASL A                            ; 8FB617 0a          
+    CLC                              ; 8FB618 18          
+    ADC #$0194                       ; 8FB619 69 94 01    
+    STA $C0                          ; 8FB61C 85 c0       
+    PHX                              ; 8FB61E da          
+    JSR L_8F96E7                     ; 8FB61F 20 e7 96    
+    PLX                              ; 8FB622 fa          
+    INX                              ; 8FB623 e8          
+    INX                              ; 8FB624 e8          
+    CPX #$000C                       ; 8FB625 e0 0c 00    
+    BNE L_8FB5F1                     ; 8FB628 d0 c7       
+    RTS                              ; 8FB62A 60          
+L_8FB62B:
+    JSL L_8F810E                     ; 8FB62B 22 0e 81 8f 
+    LDA $04D8                        ; 8FB62F ad d8 04    
+    ASL A                            ; 8FB632 0a          
+    TAX                              ; 8FB633 aa          
+    LDA $8FB53A,X                    ; 8FB634 bf 3a b5 8f 
+    STA $C0                          ; 8FB638 85 c0       
+    TXA                              ; 8FB63A 8a          
+    LSR A                            ; 8FB63B 4a          
+    TAX                              ; 8FB63C aa          
+    LDA $8FB582,X                    ; 8FB63D bf 82 b5 8f 
+    AND #$00FF                       ; 8FB641 29 ff 00    
+    STA $B0                          ; 8FB644 85 b0       
+    LDA #$2010                       ; 8FB646 a9 10 20    
+    STA $B4                          ; 8FB649 85 b4       
+    JSR L_8F9780                     ; 8FB64B 20 80 97    
+    LDA #$0086                       ; 8FB64E a9 86 00    
+    STA $C0                          ; 8FB651 85 c0       
+    STZ $B0                          ; 8FB653 64 b0       
+    LDA $04F0                        ; 8FB655 ad f0 04    
+    BEQ L_8FB663                     ; 8FB658 f0 09       
+    CMP #$0003                       ; 8FB65A c9 03 00    
+    BCS L_8FB663                     ; 8FB65D b0 04       
+    STZ $B4                          ; 8FB65F 64 b4       
+    BRA L_8FB668                     ; 8FB661 80 05       
+L_8FB663:
+    LDA #$2010                       ; 8FB663 a9 10 20    
+    STA $B4                          ; 8FB666 85 b4       
+L_8FB668:
+    JSR L_8F9780                     ; 8FB668 20 80 97    
+    LDA #$0005                       ; 8FB66B a9 05 00    
+    STA $B0                          ; 8FB66E 85 b0       
+    STZ $B2                          ; 8FB670 64 b2       
+    LDA $04F0                        ; 8FB672 ad f0 04    
+    BEQ L_8FB680                     ; 8FB675 f0 09       
+    CMP #$0003                       ; 8FB677 c9 03 00    
+    BCS L_8FB680                     ; 8FB67A b0 04       
+    STZ $B4                          ; 8FB67C 64 b4       
+    BRA L_8FB685                     ; 8FB67E 80 05       
+L_8FB680:
+    LDA #$2000                       ; 8FB680 a9 00 20    
+    STA $B4                          ; 8FB683 85 b4       
+L_8FB685:
+    STZ $B6                          ; 8FB685 64 b6       
+    LDA $04F0                        ; 8FB687 ad f0 04    
+    BEQ L_8FB691                     ; 8FB68A f0 05       
+    LDA $04EE                        ; 8FB68C ad ee 04    
+    STA $B6                          ; 8FB68F 85 b6       
+L_8FB691:
+    JSR L_8F969E                     ; 8FB691 20 9e 96    
+    RTS                              ; 8FB694 60          
+; entry $052A-$0534, cursor char $04D8, position $04EC; $22 END, $23 cancel
+PasswordScreen:
+    STZ $04D6                        ; 8FB695 9c d6 04    
+    STZ $04D8                        ; 8FB698 9c d8 04    
+    LDA #$8A47                       ; 8FB69B a9 47 8a    
+    STA $04E2                        ; 8FB69E 8d e2 04    
+    LDA #$0078                       ; 8FB6A1 a9 78 00    
+    STA $04E4                        ; 8FB6A4 8d e4 04    
+    STZ $04E6                        ; 8FB6A7 9c e6 04    
+    STZ $04EA                        ; 8FB6AA 9c ea 04    
+    STZ $04EC                        ; 8FB6AD 9c ec 04    
+    STZ $04EE                        ; 8FB6B0 9c ee 04    
+    STZ $04F0                        ; 8FB6B3 9c f0 04    
+    LDA #$0020                       ; 8FB6B6 a9 20 00    
+    STA $052A                        ; 8FB6B9 8d 2a 05    
+    STA $052C                        ; 8FB6BC 8d 2c 05    
+    STA $052E                        ; 8FB6BF 8d 2e 05    
+    STA $0530                        ; 8FB6C2 8d 30 05    
+    STA $0532                        ; 8FB6C5 8d 32 05    
+    STA $0534                        ; 8FB6C8 8d 34 05    
+    STA $0536                        ; 8FB6CB 8d 36 05    
+    STA $0538                        ; 8FB6CE 8d 38 05    
+    STA $053A                        ; 8FB6D1 8d 3a 05    
+    STA $053C                        ; 8FB6D4 8d 3c 05    
+    STA $053E                        ; 8FB6D7 8d 3e 05    
+    STA $0540                        ; 8FB6DA 8d 40 05    
+    JSL L_8F811F                     ; 8FB6DD 22 1f 81 8f 
+    LDA #$FFFF                       ; 8FB6E1 a9 ff ff    
+L_8FB6E4:
+    INC A                            ; 8FB6E4 1a          
+    PHA                              ; 8FB6E5 48          
+    LDA #$0005                       ; 8FB6E6 a9 05 00    
+    STA $B0                          ; 8FB6E9 85 b0       
+    PLA                              ; 8FB6EB 68          
+    PHA                              ; 8FB6EC 48          
+    STA $B2                          ; 8FB6ED 85 b2       
+    LDA #$2000                       ; 8FB6EF a9 00 20    
+    STA $B4                          ; 8FB6F2 85 b4       
+    STZ $B6                          ; 8FB6F4 64 b6       
+    JSR L_8F969E                     ; 8FB6F6 20 9e 96    
+    PLA                              ; 8FB6F9 68          
+    CMP #$0006                       ; 8FB6FA c9 06 00    
+    BNE L_8FB6E4                     ; 8FB6FD d0 e5       
+    JSR L_8FB62B                     ; 8FB6FF 20 2b b6    
+    STZ $09F8                        ; 8FB702 9c f8 09    
+    LDA #$000F                       ; 8FB705 a9 0f 00    
+    STA $0384                        ; 8FB708 8d 84 03    
+    BRA L_8FB711                     ; 8FB70B 80 04       
+L_8FB70D:
+    JSL L_8584A5                     ; 8FB70D 22 a5 84 85 
+L_8FB711:
+    LDA $04D6                        ; 8FB711 ad d6 04    
+    BNE L_8FB71F                     ; 8FB714 d0 09       
+    LDA #$001E                       ; 8FB716 a9 1e 00    
+    STA $04D6                        ; 8FB719 8d d6 04    
+    INC $04EA                        ; 8FB71C ee ea 04    
+L_8FB71F:
+    DEC $04D6                        ; 8FB71F ce d6 04    
+    LDA $0104                        ; 8FB722 ad 04 01    
+    AND $04D2                        ; 8FB725 2d d2 04    
+    STA $04E0                        ; 8FB728 8d e0 04    
+    LDA $010A                        ; 8FB72B ad 0a 01    
+    AND $04D4                        ; 8FB72E 2d d4 04    
+    ORA $04E0                        ; 8FB731 0d e0 04    
+    AND #$D0C0                       ; 8FB734 29 c0 d0    
+    STA $04E0                        ; 8FB737 8d e0 04    
+    LDA $04F0                        ; 8FB73A ad f0 04    
+    BEQ L_8FB742                     ; 8FB73D f0 03       
+    STZ $04E0                        ; 8FB73F 9c e0 04    
+L_8FB742:
+    LDA $04E0                        ; 8FB742 ad e0 04    
+    AND #$8080                       ; 8FB745 29 80 80    
+    BEQ L_8FB7AC                     ; 8FB748 f0 62       
+    LDA #$000B                       ; 8FB74A a9 0b 00    
+    STA $B6                          ; 8FB74D 85 b6       
+    LDA #$0009                       ; 8FB74F a9 09 00    
+    STA $B4                          ; 8FB752 85 b4       
+    STZ $B0                          ; 8FB754 64 b0       
+    JSL L_85B8BB                     ; 8FB756 22 bb b8 85 
+    LDA $04D8                        ; 8FB75A ad d8 04    
+    CMP #$0020                       ; 8FB75D c9 20 00    
+    BNE L_8FB772                     ; 8FB760 d0 10       
+    INC $04EC                        ; 8FB762 ee ec 04    
+    LDA $04EC                        ; 8FB765 ad ec 04    
+    CMP #$0006                       ; 8FB768 c9 06 00    
+    BNE L_8FB7AC                     ; 8FB76B d0 3f       
+    DEC $04EC                        ; 8FB76D ce ec 04    
+    BRA L_8FB7AC                     ; 8FB770 80 3a       
+L_8FB772:
+    CMP #$0021                       ; 8FB772 c9 21 00    
+    BNE L_8FB781                     ; 8FB775 d0 0a       
+    DEC $04EC                        ; 8FB777 ce ec 04    
+    BPL L_8FB7AC                     ; 8FB77A 10 30       
+    INC $04EC                        ; 8FB77C ee ec 04    
+    BRA L_8FB7AC                     ; 8FB77F 80 2b       
+L_8FB781:
+    CMP #$0022                       ; 8FB781 c9 22 00    
+    BNE L_8FB789                     ; 8FB784 d0 03       
+    JMP L_8FB815                     ; 8FB786 4c 15 b8    
+L_8FB789:
+    STZ $B0                          ; 8FB789 64 b0       
+    CMP #$0023                       ; 8FB78B c9 23 00    
+    BNE L_8FB793                     ; 8FB78E d0 03       
+    JMP L_8FB8FC                     ; 8FB790 4c fc b8    
+L_8FB793:
+    LDA $04EC                        ; 8FB793 ad ec 04    
+    ASL A                            ; 8FB796 0a          
+    TAX                              ; 8FB797 aa          
+    LDA $04D8                        ; 8FB798 ad d8 04    
+    STA $052A,X                      ; 8FB79B 9d 2a 05    
+    INC $04EC                        ; 8FB79E ee ec 04    
+    LDA $04EC                        ; 8FB7A1 ad ec 04    
+    CMP #$0006                       ; 8FB7A4 c9 06 00    
+    BNE L_8FB7AC                     ; 8FB7A7 d0 03       
+    DEC $04EC                        ; 8FB7A9 ce ec 04    
+L_8FB7AC:
+    LDA $04E0                        ; 8FB7AC ad e0 04    
+    AND #$4040                       ; 8FB7AF 29 40 40    
+    BEQ L_8FB7E2                     ; 8FB7B2 f0 2e       
+    LDA #$000B                       ; 8FB7B4 a9 0b 00    
+    STA $B6                          ; 8FB7B7 85 b6       
+    LDA #$0009                       ; 8FB7B9 a9 09 00    
+    STA $B4                          ; 8FB7BC 85 b4       
+    STZ $B0                          ; 8FB7BE 64 b0       
+    JSL L_85B8BB                     ; 8FB7C0 22 bb b8 85 
+    LDA $04EC                        ; 8FB7C4 ad ec 04    
+    BEQ L_8FB7CD                     ; 8FB7C7 f0 04       
+    DEC A                            ; 8FB7C9 3a          
+    DEC $04EC                        ; 8FB7CA ce ec 04    
+L_8FB7CD:
+    ASL A                            ; 8FB7CD 0a          
+    TAX                              ; 8FB7CE aa          
+L_8FB7CF:
+    LDA $052C,X                      ; 8FB7CF bd 2c 05    
+    STA $052A,X                      ; 8FB7D2 9d 2a 05    
+    INX                              ; 8FB7D5 e8          
+    INX                              ; 8FB7D6 e8          
+    CPX #$000A                       ; 8FB7D7 e0 0a 00    
+    BCC L_8FB7CF                     ; 8FB7DA 90 f3       
+    LDA #$0020                       ; 8FB7DC a9 20 00    
+    STA $0534                        ; 8FB7DF 8d 34 05    
+L_8FB7E2:
+    LDA $04E0                        ; 8FB7E2 ad e0 04    
+    AND #$1000                       ; 8FB7E5 29 00 10    
+    BNE L_8FB7ED                     ; 8FB7E8 d0 03       
+    JMP L_8FB93E                     ; 8FB7EA 4c 3e b9    
+L_8FB7ED:
+    LDA $04D8                        ; 8FB7ED ad d8 04    
+    CMP #$0022                       ; 8FB7F0 c9 22 00    
+    BCS L_8FB7F8                     ; 8FB7F3 b0 03       
+    JMP L_8FB93E                     ; 8FB7F5 4c 3e b9    
+L_8FB7F8:
+    LDA #$000B                       ; 8FB7F8 a9 0b 00    
+    STA $B6                          ; 8FB7FB 85 b6       
+    LDA #$0009                       ; 8FB7FD a9 09 00    
+    STA $B4                          ; 8FB800 85 b4       
+    STZ $B0                          ; 8FB802 64 b0       
+    JSL L_85B8BB                     ; 8FB804 22 bb b8 85 
+    LDA $04D8                        ; 8FB808 ad d8 04    
+    CMP #$0022                       ; 8FB80B c9 22 00    
+    BEQ L_8FB815                     ; 8FB80E f0 05       
+    STZ $B0                          ; 8FB810 64 b0       
+    JMP L_8FB8FC                     ; 8FB812 4c fc b8    
+L_8FB815:
+    LDA $052A                        ; 8FB815 ad 2a 05    
+    EOR $0536                        ; 8FB818 4d 36 05    
+    STA $B0                          ; 8FB81B 85 b0       
+    LDA $052C                        ; 8FB81D ad 2c 05    
+    EOR $0538                        ; 8FB820 4d 38 05    
+    ORA $B0                          ; 8FB823 05 b0       
+    STA $B0                          ; 8FB825 85 b0       
+    LDA $052E                        ; 8FB827 ad 2e 05    
+    EOR $053A                        ; 8FB82A 4d 3a 05    
+    ORA $B0                          ; 8FB82D 05 b0       
+    STA $B0                          ; 8FB82F 85 b0       
+    LDA $0530                        ; 8FB831 ad 30 05    
+    EOR $053C                        ; 8FB834 4d 3c 05    
+    ORA $B0                          ; 8FB837 05 b0       
+    STA $B0                          ; 8FB839 85 b0       
+    LDA $0532                        ; 8FB83B ad 32 05    
+    EOR $053E                        ; 8FB83E 4d 3e 05    
+    ORA $B0                          ; 8FB841 05 b0       
+    STA $B0                          ; 8FB843 85 b0       
+    LDA $0534                        ; 8FB845 ad 34 05    
+    EOR $0540                        ; 8FB848 4d 40 05    
+    ORA $B0                          ; 8FB84B 05 b0       
+    BEQ L_8FB889                     ; 8FB84D f0 3a       
+    STZ $04EE                        ; 8FB84F 9c ee 04    
+    LDA $052A                        ; 8FB852 ad 2a 05    
+    STA $0536                        ; 8FB855 8d 36 05    
+    STA $B0                          ; 8FB858 85 b0       
+    LDA $052C                        ; 8FB85A ad 2c 05    
+    STA $0538                        ; 8FB85D 8d 38 05    
+    STA $B2                          ; 8FB860 85 b2       
+    LDA $052E                        ; 8FB862 ad 2e 05    
+    STA $053A                        ; 8FB865 8d 3a 05    
+    STA $B4                          ; 8FB868 85 b4       
+    LDA $0530                        ; 8FB86A ad 30 05    
+    STA $053C                        ; 8FB86D 8d 3c 05    
+    STA $B6                          ; 8FB870 85 b6       
+    LDA $0532                        ; 8FB872 ad 32 05    
+    STA $053E                        ; 8FB875 8d 3e 05    
+    STA $B8                          ; 8FB878 85 b8       
+    LDA $0534                        ; 8FB87A ad 34 05    
+    STA $0540                        ; 8FB87D 8d 40 05    
+    STA $BA                          ; 8FB880 85 ba       
+    JSR DecodePassword               ; 8FB882 20 04 90      decode the entry
+    LDA $B0                          ; 8FB885 a5 b0       
+    BNE L_8FB8F7                     ; 8FB887 d0 6e       
+L_8FB889:
+    LDA #$0086                       ; 8FB889 a9 86 00    
+    STA $C0                          ; 8FB88C 85 c0       
+    STZ $B0                          ; 8FB88E 64 b0       
+    STZ $B4                          ; 8FB890 64 b4       
+    JSR L_8F9780                     ; 8FB892 20 80 97    
+    LDA #$0005                       ; 8FB895 a9 05 00    
+    STA $B0                          ; 8FB898 85 b0       
+    STZ $B2                          ; 8FB89A 64 b2       
+    STZ $B4                          ; 8FB89C 64 b4       
+    STZ $B6                          ; 8FB89E 64 b6       
+    JSR L_8F969E                     ; 8FB8A0 20 9e 96    
+    JSL L_8584A5                     ; 8FB8A3 22 a5 84 85 
+    JSL L_8584A5                     ; 8FB8A7 22 a5 84 85 
+    INC $04EE                        ; 8FB8AB ee ee 04    
+    LDA $04EE                        ; 8FB8AE ad ee 04    
+    CMP #$0004                       ; 8FB8B1 c9 04 00    
+    BNE L_8FB8B9                     ; 8FB8B4 d0 03       
+    DEC $04EE                        ; 8FB8B6 ce ee 04    
+L_8FB8B9:
+    LDA #$0003                       ; 8FB8B9 a9 03 00    
+    STA $B6                          ; 8FB8BC 85 b6       
+    LDA #$0009                       ; 8FB8BE a9 09 00    
+    STA $B4                          ; 8FB8C1 85 b4       
+    STZ $B0                          ; 8FB8C3 64 b0       
+    JSL L_85B8BB                     ; 8FB8C5 22 bb b8 85 
+    LDA #$0005                       ; 8FB8C9 a9 05 00    
+    STA $B0                          ; 8FB8CC 85 b0       
+    STZ $B2                          ; 8FB8CE 64 b2       
+    LDA #$2000                       ; 8FB8D0 a9 00 20    
+    STA $B4                          ; 8FB8D3 85 b4       
+    LDA $04EE                        ; 8FB8D5 ad ee 04    
+    STA $B6                          ; 8FB8D8 85 b6       
+    JSR L_8F969E                     ; 8FB8DA 20 9e 96    
+    LDA #$0078                       ; 8FB8DD a9 78 00    
+    STA $04F0                        ; 8FB8E0 8d f0 04    
+    LDA $04EE                        ; 8FB8E3 ad ee 04    
+    CMP #$0003                       ; 8FB8E6 c9 03 00    
+    BEQ L_8FB8F4                     ; 8FB8E9 f0 09       
+    LDA #$0001                       ; 8FB8EB a9 01 00    
+    STA $04E4                        ; 8FB8EE 8d e4 04    
+    STZ $04E6                        ; 8FB8F1 9c e6 04    
+L_8FB8F4:
+    JMP L_8FB93E                     ; 8FB8F4 4c 3e b9    
+L_8FB8F7:
+    LDA $B2                          ; 8FB8F7 a5 b2       
+    STA $052A                        ; 8FB8F9 8d 2a 05    
+L_8FB8FC:
+    LDA $B0                          ; 8FB8FC a5 b0       
+    STA $04D2                        ; 8FB8FE 8d d2 04    
+    LDA #$000C                       ; 8FB901 a9 0c 00    
+    STA $B6                          ; 8FB904 85 b6       
+    LDA #$0009                       ; 8FB906 a9 09 00    
+    STA $B4                          ; 8FB909 85 b4       
+    STZ $B0                          ; 8FB90B 64 b0       
+    JSL L_85B8BB                     ; 8FB90D 22 bb b8 85 
+    LDX #$001E                       ; 8FB911 a2 1e 00    
+L_8FB914:
+    JSL L_8584A5                     ; 8FB914 22 a5 84 85 
+    DEX                              ; 8FB918 ca          
+    BNE L_8FB914                     ; 8FB919 d0 f9       
+    LDA #$0000                       ; 8FB91B a9 00 00    
+    STA $B6                          ; 8FB91E 85 b6       
+    STZ $B4                          ; 8FB920 64 b4       
+    STZ $B0                          ; 8FB922 64 b0       
+    JSL L_85B8BB                     ; 8FB924 22 bb b8 85 
+    LDA $04D2                        ; 8FB928 ad d2 04    
+    STA $B0                          ; 8FB92B 85 b0       
+    LDA $04D4                        ; 8FB92D ad d4 04    
+    STA $B2                          ; 8FB930 85 b2       
+    EOR #$FFFF                       ; 8FB932 49 ff ff    
+    STA $04D2                        ; 8FB935 8d d2 04    
+    LDA $052A                        ; 8FB938 ad 2a 05    
+    STA $B4                          ; 8FB93B 85 b4       
+    RTL                              ; 8FB93D 6b          
+L_8FB93E:
+    LDA $04F0                        ; 8FB93E ad f0 04    
+    BEQ L_8FB949                     ; 8FB941 f0 06       
+    STZ $04E0                        ; 8FB943 9c e0 04    
+    JMP L_8FBA67                     ; 8FB946 4c 67 ba    
+L_8FB949:
+    LDA $0100                        ; 8FB949 ad 00 01    
+    AND $04D2                        ; 8FB94C 2d d2 04    
+    STA $04E0                        ; 8FB94F 8d e0 04    
+    LDA $0106                        ; 8FB952 ad 06 01    
+    AND $04D4                        ; 8FB955 2d d4 04    
+    ORA $04E0                        ; 8FB958 0d e0 04    
+    AND #$0F00                       ; 8FB95B 29 00 0f    
+    STA $04E0                        ; 8FB95E 8d e0 04    
+    LDA $04E0                        ; 8FB961 ad e0 04    
+    BNE L_8FB969                     ; 8FB964 d0 03       
+    JMP L_8FBA67                     ; 8FB966 4c 67 ba    
+L_8FB969:
+    DEC $04DE                        ; 8FB969 ce de 04    
+    LDA $04DC                        ; 8FB96C ad dc 04    
+    BNE L_8FB97C                     ; 8FB96F d0 0b       
+    DEC $04DC                        ; 8FB971 ce dc 04    
+    LDA #$0018                       ; 8FB974 a9 18 00    
+    STA $04DE                        ; 8FB977 8d de 04    
+    BRA L_8FB98A                     ; 8FB97A 80 0e       
+L_8FB97C:
+    LDA $04DE                        ; 8FB97C ad de 04    
+    BEQ L_8FB984                     ; 8FB97F f0 03       
+    JMP L_8FBABC                     ; 8FB981 4c bc ba    
+L_8FB984:
+    LDA #$0008                       ; 8FB984 a9 08 00    
+    STA $04DE                        ; 8FB987 8d de 04    
+L_8FB98A:
+    LDA $04E0                        ; 8FB98A ad e0 04    
+    AND #$0800                       ; 8FB98D 29 00 08    
+    BEQ L_8FB9B0                     ; 8FB990 f0 1e       
+    LDA #$000B                       ; 8FB992 a9 0b 00    
+    STA $B6                          ; 8FB995 85 b6       
+    LDA #$0009                       ; 8FB997 a9 09 00    
+    STA $B4                          ; 8FB99A 85 b4       
+    STZ $B0                          ; 8FB99C 64 b0       
+    JSL L_85B8BB                     ; 8FB99E 22 bb b8 85 
+    LDA $04D8                        ; 8FB9A2 ad d8 04    
+    TAX                              ; 8FB9A5 aa          
+    LDA $8FB5A6,X                    ; 8FB9A6 bf a6 b5 8f 
+    AND #$00FF                       ; 8FB9AA 29 ff 00    
+    STA $04D8                        ; 8FB9AD 8d d8 04    
+L_8FB9B0:
+    LDA $04E0                        ; 8FB9B0 ad e0 04    
+    AND #$0400                       ; 8FB9B3 29 00 04    
+    BEQ L_8FB9D6                     ; 8FB9B6 f0 1e       
+    LDA #$000B                       ; 8FB9B8 a9 0b 00    
+    STA $B6                          ; 8FB9BB 85 b6       
+    LDA #$0009                       ; 8FB9BD a9 09 00    
+    STA $B4                          ; 8FB9C0 85 b4       
+    STZ $B0                          ; 8FB9C2 64 b0       
+    JSL L_85B8BB                     ; 8FB9C4 22 bb b8 85 
+    LDA $04D8                        ; 8FB9C8 ad d8 04    
+    TAX                              ; 8FB9CB aa          
+    LDA $8FB5CA,X                    ; 8FB9CC bf ca b5 8f 
+    AND #$00FF                       ; 8FB9D0 29 ff 00    
+    STA $04D8                        ; 8FB9D3 8d d8 04    
+L_8FB9D6:
+    LDA $04E0                        ; 8FB9D6 ad e0 04    
+    AND #$0200                       ; 8FB9D9 29 00 02    
+    BEQ L_8FBA16                     ; 8FB9DC f0 38       
+    LDA $04D8                        ; 8FB9DE ad d8 04    
+    CMP #$0023                       ; 8FB9E1 c9 23 00    
+    BEQ L_8FBA56                     ; 8FB9E4 f0 70       
+    LDA #$000B                       ; 8FB9E6 a9 0b 00    
+    STA $B6                          ; 8FB9E9 85 b6       
+    LDA #$0009                       ; 8FB9EB a9 09 00    
+    STA $B4                          ; 8FB9EE 85 b4       
+    STZ $B0                          ; 8FB9F0 64 b0       
+    JSL L_85B8BB                     ; 8FB9F2 22 bb b8 85 
+    LDA $04D8                        ; 8FB9F6 ad d8 04    
+    PHA                              ; 8FB9F9 48          
+    AND #$FFF8                       ; 8FB9FA 29 f8 ff    
+    STA $04D8                        ; 8FB9FD 8d d8 04    
+    PLA                              ; 8FBA00 68          
+    DEC A                            ; 8FBA01 3a          
+    AND #$0007                       ; 8FBA02 29 07 00    
+    ORA $04D8                        ; 8FBA05 0d d8 04    
+    STA $04D8                        ; 8FBA08 8d d8 04    
+    CMP #$0027                       ; 8FBA0B c9 27 00    
+    BNE L_8FBA56                     ; 8FBA0E d0 46       
+    LDA #$0022                       ; 8FBA10 a9 22 00    
+    STA $04D8                        ; 8FBA13 8d d8 04    
+L_8FBA16:
+    LDA $04E0                        ; 8FBA16 ad e0 04    
+    AND #$0100                       ; 8FBA19 29 00 01    
+    BEQ L_8FBA56                     ; 8FBA1C f0 38       
+    LDA $04D8                        ; 8FBA1E ad d8 04    
+    CMP #$0023                       ; 8FBA21 c9 23 00    
+    BEQ L_8FBA56                     ; 8FBA24 f0 30       
+    LDA #$000B                       ; 8FBA26 a9 0b 00    
+    STA $B6                          ; 8FBA29 85 b6       
+    LDA #$0009                       ; 8FBA2B a9 09 00    
+    STA $B4                          ; 8FBA2E 85 b4       
+    STZ $B0                          ; 8FBA30 64 b0       
+    JSL L_85B8BB                     ; 8FBA32 22 bb b8 85 
+    LDA $04D8                        ; 8FBA36 ad d8 04    
+    PHA                              ; 8FBA39 48          
+    AND #$FFF8                       ; 8FBA3A 29 f8 ff    
+    STA $04D8                        ; 8FBA3D 8d d8 04    
+    PLA                              ; 8FBA40 68          
+    INC A                            ; 8FBA41 1a          
+    AND #$0007                       ; 8FBA42 29 07 00    
+    ORA $04D8                        ; 8FBA45 0d d8 04    
+    STA $04D8                        ; 8FBA48 8d d8 04    
+    CMP #$0023                       ; 8FBA4B c9 23 00    
+    BNE L_8FBA56                     ; 8FBA4E d0 06       
+    LDA #$0020                       ; 8FBA50 a9 20 00    
+    STA $04D8                        ; 8FBA53 8d d8 04    
+L_8FBA56:
+    LDA #$0078                       ; 8FBA56 a9 78 00    
+    STA $04E4                        ; 8FBA59 8d e4 04    
+    STZ $04E6                        ; 8FBA5C 9c e6 04    
+    LDA #$8A47                       ; 8FBA5F a9 47 8a    
+    STA $04E2                        ; 8FBA62 8d e2 04    
+    BRA L_8FBABC                     ; 8FBA65 80 55       
+L_8FBA67:
+    STZ $04DC                        ; 8FBA67 9c dc 04    
+    STZ $04DE                        ; 8FBA6A 9c de 04    
+    DEC $04E4                        ; 8FBA6D ce e4 04    
+    BNE L_8FBABC                     ; 8FBA70 d0 4a       
+    INC $04E6                        ; 8FBA72 ee e6 04    
+    INC $04E6                        ; 8FBA75 ee e6 04    
+    INC $04E6                        ; 8FBA78 ee e6 04    
+    INC $04E6                        ; 8FBA7B ee e6 04    
+L_8FBA7E:
+    LDX $04E6                        ; 8FBA7E ae e6 04    
+    LDA $04EE                        ; 8FBA81 ad ee 04    
+    CMP #$0003                       ; 8FBA84 c9 03 00    
+    BEQ L_8FBA94                     ; 8FBA87 f0 0b       
+    LDA $04F0                        ; 8FBA89 ad f0 04    
+    BEQ L_8FBA94                     ; 8FBA8C f0 06       
+    LDA $8F869B,X                    ; 8FBA8E bf 9b 86 8f 
+    BRA L_8FBA98                     ; 8FBA92 80 04       
+L_8FBA94:
+    LDA $8F8671,X                    ; 8FBA94 bf 71 86 8f 
+L_8FBA98:
+    BNE L_8FBA9F                     ; 8FBA98 d0 05       
+    STZ $04E6                        ; 8FBA9A 9c e6 04    
+    BRA L_8FBA7E                     ; 8FBA9D 80 df       
+L_8FBA9F:
+    STA $04E2                        ; 8FBA9F 8d e2 04    
+    LDA $04EE                        ; 8FBAA2 ad ee 04    
+    CMP #$0003                       ; 8FBAA5 c9 03 00    
+    BEQ L_8FBAB5                     ; 8FBAA8 f0 0b       
+    LDA $04F0                        ; 8FBAAA ad f0 04    
+    BEQ L_8FBAB5                     ; 8FBAAD f0 06       
+    LDA $8F869D,X                    ; 8FBAAF bf 9d 86 8f 
+    BRA L_8FBAB9                     ; 8FBAB3 80 04       
+L_8FBAB5:
+    LDA $8F8673,X                    ; 8FBAB5 bf 73 86 8f 
+L_8FBAB9:
+    STA $04E4                        ; 8FBAB9 8d e4 04    
+L_8FBABC:
+    LDA #$FFF8                       ; 8FBABC a9 f8 ff    
+    STA $B0                          ; 8FBABF 85 b0       
+    LDA #$0000                       ; 8FBAC1 a9 00 00    
+    STA $B2                          ; 8FBAC4 85 b2       
+    LDA $04E8                        ; 8FBAC6 ad e8 04    
+    STA $B4                          ; 8FBAC9 85 b4       
+    STZ $B6                          ; 8FBACB 64 b6       
+    LDA $04E2                        ; 8FBACD ad e2 04    
+    STA $C0                          ; 8FBAD0 85 c0       
+    LDA #$008F                       ; 8FBAD2 a9 8f 00    
+    STA $C2                          ; 8FBAD5 85 c2       
+    JSL L_8F84B8                     ; 8FBAD7 22 b8 84 8f 
+    JSR L_8FB62B                     ; 8FBADB 20 2b b6    
+    JSR L_8FB5EE                     ; 8FBADE 20 ee b5    
+    LDA $04F0                        ; 8FBAE1 ad f0 04    
+    BEQ L_8FBAFA                     ; 8FBAE4 f0 14       
+    DEC $04F0                        ; 8FBAE6 ce f0 04    
+    LDA $04F0                        ; 8FBAE9 ad f0 04    
+    CMP #$0001                       ; 8FBAEC c9 01 00    
+    BNE L_8FBAFA                     ; 8FBAEF d0 09       
+    LDA #$0001                       ; 8FBAF1 a9 01 00    
+    STA $04E4                        ; 8FBAF4 8d e4 04    
+    STZ $04E6                        ; 8FBAF7 9c e6 04    
+L_8FBAFA:
+    JMP L_8FB70D                     ; 8FBAFA 4c 0d b7    
 
 ; --- $8FBB6D ---
 L_8FBB6D:
