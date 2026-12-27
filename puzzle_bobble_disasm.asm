@@ -1,6 +1,8 @@
 ; Puzzle Bobble (J) SNES - annotated listing, v3 (static analysis, not reassemblable)
 ; "?" = reached only from heuristic seeds; verify before relying on it
-; NMI/IRQ go through RAM $00A8/$00AC; real handlers not located
+; NMI/IRQ go through RAM $00A8/$00AC; handler entry points not confirmed
+; RNG per frame: 1 in vblank ($85:843E) + glint pickers ($80:FD05), none of the latter while paused
+; Glint RAM (+2 for P2): $09E0 spot, $09D8 step timer, $09D4 step; table $80:FD63
 ; RAM: $0332 seed  $0822 player*2  $0852 state  $0856 parity  $0862 ball  $086E next
 ;      $087A landing cell  $0892 balls to drop  $08AE color mask  $08BA angle
 ;      $0AAA boss/no-black flag  $0AAC boss HP  $0AAE shot count  $0AB0 hit count
@@ -6301,7 +6303,7 @@ L_80BCA6:
     JSL L_80D18D                     ; 80BCA6 22 8d d1 80 
     JSL L_80DDE7                     ; 80BCAA 22 e7 dd 80 
     JSL L_80E0E8                     ; 80BCAE 22 e8 e0 80 
-    JSL L_80FCA3                     ; 80BCB2 22 a3 fc 80 
+    JSL UpdateBoardEffects           ; 80BCB2 22 a3 fc 80 
     JSL RunSpecialEffect             ; 80BCB6 22 78 e4 85 
     JSL L_80DF3F                     ; 80BCBA 22 3f df 80 
     JSL L_80E10F                     ; 80BCBE 22 0f e1 80 
@@ -12509,7 +12511,7 @@ L_80FC5E:
     PLP                              ; 80FCA0 28          
     PLY                              ; 80FCA1 7a          
     RTL                              ; 80FCA2 6b          
-L_80FCA3:
+UpdateBoardEffects:
     PHY                              ; 80FCA3 5a          
     PHP                              ; 80FCA4 08          
     PHB                              ; 80FCA5 8b          
@@ -12518,10 +12520,10 @@ L_80FCA3:
     REP #$30                         ; 80FCA8 c2 30       
     LDY #$0000                       ; 80FCAA a0 00 00    
     JSR L_80FCC0                     ; 80FCAD 20 c0 fc    
-    JSR L_80FCE4                     ; 80FCB0 20 e4 fc    
+    JSR GlintUpdate                  ; 80FCB0 20 e4 fc      glint, player 1 board (Y=0)
     LDY #$0002                       ; 80FCB3 a0 02 00    
     JSR L_80FCC0                     ; 80FCB6 20 c0 fc    
-    JSR L_80FCE4                     ; 80FCB9 20 e4 fc    
+    JSR GlintUpdate                  ; 80FCB9 20 e4 fc      glint, player 2 board (Y=2)
     PLB                              ; 80FCBC ab          
     PLP                              ; 80FCBD 28          
     PLY                              ; 80FCBE 7a          
@@ -12547,17 +12549,20 @@ L_80FCDF:
 L_80FCE2:
     PLY                              ; 80FCE2 7a          
     RTS                              ; 80FCE3 60          
-L_80FCE4:
+; Y = player*2, once per board per unpaused frame. Picks a random spot; 2nd/3rd RNG call of the frame.
+; Empty spot: pick again next frame (an empty P2 board in 1P does this every frame).
+; Occupied spot: 3 animation steps of 6 frames, then pick again.
+GlintUpdate:
     PHY                              ; 80FCE4 5a          
-    LDA $09E0,Y                      ; 80FCE5 b9 e0 09    
+    LDA $09E0,Y                      ; 80FCE5 b9 e0 09      glint spot (cell offset)
     TAX                              ; 80FCE8 aa          
-    LDA $7FD200,X                    ; 80FCE9 bf 00 d2 7f 
+    LDA $7FD200,X                    ; 80FCE9 bf 00 d2 7f   spot empty? pick a new one
     BEQ L_80FD05                     ; 80FCED f0 16       
-    LDA $09D8,Y                      ; 80FCEF b9 d8 09    
+    LDA $09D8,Y                      ; 80FCEF b9 d8 09      frames left in this step
     BEQ L_80FD05                     ; 80FCF2 f0 11       
     DEC A                            ; 80FCF4 3a          
     BNE L_80FD34                     ; 80FCF5 d0 3d       
-    LDA $09D4,Y                      ; 80FCF7 b9 d4 09    
+    LDA $09D4,Y                      ; 80FCF7 b9 d4 09      animation step
     INC A                            ; 80FCFA 1a          
 L_80FCFB:
     STA $09D4,Y                      ; 80FCFB 99 d4 09    
@@ -12566,8 +12571,8 @@ L_80FCFB:
     LDA $FD63,X                      ; 80FD00 bd 63 fd    
     BNE L_80FD34                     ; 80FD03 d0 2f       
 L_80FD05:
-    JSL RngNext                      ; 80FD05 22 3d 89 85 
-    AND #$007F                       ; 80FD09 29 7f 00    
+    JSL RngNext                      ; 80FD05 22 3d 89 85   RNG: new glint spot
+    AND #$007F                       ; 80FD09 29 7f 00      (rng & $7F)*2 mod $A0, + $10: a word in rows 1..10
     ASL A                            ; 80FD0C 0a          
     CMP #$00A0                       ; 80FD0D c9 a0 00    
     BCC L_80FD15                     ; 80FD10 90 03       
@@ -12581,7 +12586,7 @@ L_80FD15:
     XBA                              ; 80FD1D eb          
     ORA $B0                          ; 80FD1E 05 b0       
     STA $B4                          ; 80FD20 85 b4       
-    STA $09E0,Y                      ; 80FD22 99 e0 09    
+    STA $09E0,Y                      ; 80FD22 99 e0 09      save spot
     JSL L_80A856                     ; 80FD25 22 56 a8 80 
     JSR L_80FBED                     ; 80FD29 20 ed fb    
     STA $09DC,Y                      ; 80FD2C 99 dc 09    
@@ -13124,6 +13129,8 @@ L_85836C:
     STA $2112                        ; 8583C9 8d 12 21    
     XBA                              ; 8583CC eb          
     STA $2112                        ; 8583CD 8d 12 21    
+; per-frame display update in vertical blank (runs while paused too); entry point not confirmed
+VBlank_Update:
     LDA $09AE                        ; 8583D0 ad ae 09    
     BEQ L_85841D                     ; 8583D3 f0 48       
     LDA $09A2                        ; 8583D5 ad a2 09    
@@ -13163,7 +13170,7 @@ L_85841D:
 L_858438:
     BNE L_858438                     ; 858438 d0 fe       
     JSL L_858924                     ; 85843A 22 24 89 85 
-    JSL RngNext                      ; 85843E 22 3d 89 85 
+    JSL RngNext                      ; 85843E 22 3d 89 85   RNG: once per video frame, paused or not
     JSR ReadPads                     ; 858442 20 51 84    
     REP #$30                         ; 858445 c2 30       
     JSL L_85B8ED                     ; 858447 22 ed b8 85 
