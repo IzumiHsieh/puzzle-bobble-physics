@@ -54,6 +54,7 @@ def predict(rom, rnd, seed):
     for _ in range(2):
         seed = rng(seed)
         balls.append(roll(seed, mask))
+    seed = rng(rng(seed))        # $80:9DF6 also rolls two balls for player 2 (unused in 1P)
     return board, mask, balls, seed
 
 def text(board):
