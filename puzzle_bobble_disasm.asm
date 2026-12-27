@@ -3965,7 +3965,7 @@ CeilingDrop:
     LDY $0822                        ; 809D10 ac 22 08    
     LDA $0856,Y                      ; 809D13 b9 56 08    
     EOR #$01                         ; 809D16 49 01       
-    STA $0856,Y                      ; 809D18 99 56 08    
+    STA $0856,Y                      ; 809D18 99 56 08      flip parity
     LDA #$7F                         ; 809D1B a9 7f       
     PHA                              ; 809D1D 48          
     PLB                              ; 809D1E ab          
@@ -3976,7 +3976,7 @@ CeilingDrop:
     TAX                              ; 809D27 aa          
     LDY #$0008                       ; 809D28 a0 08 00    
 L_809D2B:
-    LDA $D2C0,X                      ; 809D2B bd c0 d2    
+    LDA $D2C0,X                      ; 809D2B bd c0 d2      shift rows 0..12 down to 1..13, one word column per pass
     STA $D2D0,X                      ; 809D2E 9d d0 d2    
     LDA $D2B0,X                      ; 809D31 bd b0 d2    
     STA $D2C0,X                      ; 809D34 9d c0 d2    
@@ -4002,16 +4002,16 @@ L_809D2B:
     STA $D220,X                      ; 809D70 9d 20 d2    
     LDA $D200,X                      ; 809D73 bd 00 d2    
     STA $D210,X                      ; 809D76 9d 10 d2    
-    LDA $000A48                      ; 809D79 af 48 0a 00 
+    LDA $000A48                      ; 809D79 af 48 0a 00   survival (and 2P): empty top row
     BNE L_809D8A                     ; 809D7D d0 0b       
     LDA $000824                      ; 809D7F af 24 08 00 
     BNE L_809D8A                     ; 809D83 d0 05       
-    LDA #$FFFF                       ; 809D85 a9 ff ff    
+    LDA #$FFFF                       ; 809D85 a9 ff ff      normal level: solid ceiling
     BRA L_809D8D                     ; 809D88 80 03       
 L_809D8A:
     LDA #$0000                       ; 809D8A a9 00 00    
 L_809D8D:
-    STA $D200,X                      ; 809D8D 9d 00 d2    
+    STA $D200,X                      ; 809D8D 9d 00 d2      write new top row
     INX                              ; 809D90 e8          
     INX                              ; 809D91 e8          
     DEY                              ; 809D92 88          
@@ -5231,11 +5231,11 @@ L_80A789:
     LDA #$0005                       ; 80A78C a9 05 00    
     STA $0852,Y                      ; 80A78F 99 52 08    
     RTS                              ; 80A792 60          
-State05_S05:
+State05_MarkFloating:
     PHY                              ; 80A793 5a          
     JSL FindFloating                 ; 80A794 22 3a d5 80 
     PLY                              ; 80A798 7a          
-    LDA #$00DE                       ; 80A799 a9 de 00    
+    LDA #$00DE                       ; 80A799 a9 de 00      start scan at offset $DE (row 13, word 7)
     STA $0892,Y                      ; 80A79C 99 92 08    
     LDA #$0000                       ; 80A79F a9 00 00    
     STA $0896,Y                      ; 80A7A2 99 96 08    
@@ -5243,14 +5243,14 @@ State05_S05:
     LDA #$0006                       ; 80A7A8 a9 06 00    
     STA $0852,Y                      ; 80A7AB 99 52 08    
     RTS                              ; 80A7AE 60          
-State06_S06:
+State06_DropFloating:
     LDA $0822                        ; 80A7AF ad 22 08    
     LSR A                            ; 80A7B2 4a          
     XBA                              ; 80A7B3 eb          
     ORA $0892,Y                      ; 80A7B4 19 92 08    
     TAX                              ; 80A7B7 aa          
 L_80A7B8:
-    LDA $7FD400,X                    ; 80A7B8 bf 00 d4 7f 
+    LDA $7FD400,X                    ; 80A7B8 bf 00 d4 7f   still marked = floating
     BEQ L_80A81E                     ; 80A7BC f0 60       
     PHX                              ; 80A7BE da          
     PHA                              ; 80A7BF 48          
@@ -5269,19 +5269,19 @@ L_80A7B8:
     STA $0830                        ; 80A7E1 8d 30 08    
 L_80A7E4:
     LDA #$0000                       ; 80A7E4 a9 00 00    
-    STA $7FD200,X                    ; 80A7E7 9f 00 d2 7f 
+    STA $7FD200,X                    ; 80A7E7 9f 00 d2 7f   remove from board
     STX $B4                          ; 80A7EB 86 b4       
     JSR L_80A85A                     ; 80A7ED 20 5a a8    
     PLA                              ; 80A7F0 68          
     STA $B4                          ; 80A7F1 85 b4       
-    JSL CountForWildBall             ; 80A7F3 22 02 e9 85 
+    JSL CountForWildBall             ; 80A7F3 22 02 e9 85   count toward wild ball
     JSL L_80DD2B                     ; 80A7F7 22 2b dd 80 
     STZ $B4                          ; 80A7FB 64 b4       
     PHY                              ; 80A7FD 5a          
     TYX                              ; 80A7FE bb          
-    DEC $08A2,X                      ; 80A7FF de a2 08    
+    DEC $08A2,X                      ; 80A7FF de a2 08      ball count -1
     JSL L_85E8B5                     ; 80A802 22 b5 e8 85 
-    INC $0896,X                      ; 80A806 fe 96 08    
+    INC $0896,X                      ; 80A806 fe 96 08      number fallen this shot
     JSL RedrawCell                   ; 80A809 22 44 87 80 
     PLY                              ; 80A80D 7a          
     JSR L_80AB62                     ; 80A80E 20 62 ab    
@@ -5291,7 +5291,7 @@ L_80A7E4:
     BEQ L_80A828                     ; 80A816 f0 10       
     DEC A                            ; 80A818 3a          
     DEC A                            ; 80A819 3a          
-    STA $0892,Y                      ; 80A81A 99 92 08    
+    STA $0892,Y                      ; 80A81A 99 92 08      one ball per frame: save offset and return
     RTS                              ; 80A81D 60          
 L_80A81E:
     TXA                              ; 80A81E 8a          
@@ -5302,7 +5302,7 @@ L_80A81E:
     BRA L_80A7B8                     ; 80A826 80 90       
 L_80A828:
     LDA $0896,Y                      ; 80A828 b9 96 08    
-    JSL L_85BDBC                     ; 80A82B 22 bc bd 85 
+    JSL L_85BDBC                     ; 80A82B 22 bc bd 85   all scanned: award fall bonus
     LDA #$0007                       ; 80A82F a9 07 00    
     STA $0852,Y                      ; 80A832 99 52 08    
     RTS                              ; 80A835 60          
@@ -8666,11 +8666,11 @@ FindFloating:
     TSC                              ; 80D53E 3b          
     STA $B8                          ; 80D53F 85 b8       
     LDX $0822                        ; 80D541 ae 22 08    
-    LDA $80D66A,X                    ; 80D544 bf 6a d6 80 
+    LDA $80D66A,X                    ; 80D544 bf 6a d6 80   switch to a private stack
     TCS                              ; 80D548 1b          
     LDA $0822                        ; 80D549 ad 22 08    
     TAX                              ; 80D54C aa          
-    LDA $08E2,X                      ; 80D54D bd e2 08    
+    LDA $08E2,X                      ; 80D54D bd e2 08      ceiling row $08E2 (only ever seen cleared to 0)
     STA $DC                          ; 80D550 85 dc       
     ASL A                            ; 80D552 0a          
     ASL A                            ; 80D553 0a          
@@ -8680,7 +8680,7 @@ FindFloating:
     LDA $0856,X                      ; 80D558 bd 56 08    
     EOR $08E2,X                      ; 80D55B 5d e2 08    
     AND #$0001                       ; 80D55E 29 01 00    
-    STA $BC                          ; 80D561 85 bc       
+    STA $BC                          ; 80D561 85 bc         first pos on ceiling row: 0 or 1
     TXA                              ; 80D563 8a          
     LSR A                            ; 80D564 4a          
     XBA                              ; 80D565 eb          
@@ -8699,47 +8699,47 @@ FindFloating:
     LDA #$00FF                       ; 80D578 a9 ff 00    
     SEC                              ; 80D57B 38          
     SBC $DE                          ; 80D57C e5 de       
-    MVN $7F,$7F                      ; 80D57E 54 7f 7f    
+    MVN $7F,$7F                      ; 80D57E 54 7f 7f      copy board $D200 -> $D400 (mark every ball as floating)
     LDA $BC                          ; 80D581 a5 bc       
     PHA                              ; 80D583 48          
     LDA $DC                          ; 80D584 a5 dc       
     PHA                              ; 80D586 48          
-    JSR L_80D5D1                     ; 80D587 20 d1 d5    
+    JSR FloodAttached                ; 80D587 20 d1 d5      flood from 8 positions along the ceiling
     LDA $03,S                        ; 80D58A a3 03       
     INC A                            ; 80D58C 1a          
     INC A                            ; 80D58D 1a          
     STA $03,S                        ; 80D58E 83 03       
-    JSR L_80D5D1                     ; 80D590 20 d1 d5    
+    JSR FloodAttached                ; 80D590 20 d1 d5    
     LDA $03,S                        ; 80D593 a3 03       
     INC A                            ; 80D595 1a          
     INC A                            ; 80D596 1a          
     STA $03,S                        ; 80D597 83 03       
-    JSR L_80D5D1                     ; 80D599 20 d1 d5    
+    JSR FloodAttached                ; 80D599 20 d1 d5    
     LDA $03,S                        ; 80D59C a3 03       
     INC A                            ; 80D59E 1a          
     INC A                            ; 80D59F 1a          
     STA $03,S                        ; 80D5A0 83 03       
-    JSR L_80D5D1                     ; 80D5A2 20 d1 d5    
+    JSR FloodAttached                ; 80D5A2 20 d1 d5    
     LDA $03,S                        ; 80D5A5 a3 03       
     INC A                            ; 80D5A7 1a          
     INC A                            ; 80D5A8 1a          
     STA $03,S                        ; 80D5A9 83 03       
-    JSR L_80D5D1                     ; 80D5AB 20 d1 d5    
+    JSR FloodAttached                ; 80D5AB 20 d1 d5    
     LDA $03,S                        ; 80D5AE a3 03       
     INC A                            ; 80D5B0 1a          
     INC A                            ; 80D5B1 1a          
     STA $03,S                        ; 80D5B2 83 03       
-    JSR L_80D5D1                     ; 80D5B4 20 d1 d5    
+    JSR FloodAttached                ; 80D5B4 20 d1 d5    
     LDA $03,S                        ; 80D5B7 a3 03       
     INC A                            ; 80D5B9 1a          
     INC A                            ; 80D5BA 1a          
     STA $03,S                        ; 80D5BB 83 03       
-    JSR L_80D5D1                     ; 80D5BD 20 d1 d5    
+    JSR FloodAttached                ; 80D5BD 20 d1 d5    
     LDA $03,S                        ; 80D5C0 a3 03       
     INC A                            ; 80D5C2 1a          
     INC A                            ; 80D5C3 1a          
     STA $03,S                        ; 80D5C4 83 03       
-    JSR L_80D5D1                     ; 80D5C6 20 d1 d5    
+    JSR FloodAttached                ; 80D5C6 20 d1 d5    
     PLA                              ; 80D5C9 68          
     PLA                              ; 80D5CA 68          
     LDA $B8                          ; 80D5CB a5 b8       
@@ -8747,15 +8747,16 @@ FindFloating:
     PLB                              ; 80D5CE ab          
     PLP                              ; 80D5CF 28          
     RTL                              ; 80D5D0 6b          
-L_80D5D1:
+; recursive; stack args pos,row. Clears $D400 for every occupied cell linked to the ceiling
+FloodAttached:
     LDA $05,S                        ; 80D5D1 a3 05       
     BMI L_80D64F                     ; 80D5D3 30 7a       
-    CMP #$000F                       ; 80D5D5 c9 0f 00    
+    CMP #$000F                       ; 80D5D5 c9 0f 00      pos must be 0..14
     BCS L_80D64F                     ; 80D5D8 b0 75       
     LDA $03,S                        ; 80D5DA a3 03       
     CMP $DC                          ; 80D5DC c5 dc       
     BMI L_80D64F                     ; 80D5DE 30 6f       
-    CMP #$000E                       ; 80D5E0 c9 0e 00    
+    CMP #$000E                       ; 80D5E0 c9 0e 00      row must be < 14
     BCS L_80D64F                     ; 80D5E3 b0 6a       
     ASL A                            ; 80D5E5 0a          
     ASL A                            ; 80D5E6 0a          
@@ -8766,18 +8767,18 @@ L_80D5D1:
     AND #$01FE                       ; 80D5ED 29 fe 01    
     TAX                              ; 80D5F0 aa          
     LDA $D200,X                      ; 80D5F1 bd 00 d2    
-    BEQ L_80D64F                     ; 80D5F4 f0 59       
+    BEQ L_80D64F                     ; 80D5F4 f0 59         empty: stop
     LDA $D400,X                      ; 80D5F6 bd 00 d4    
-    BEQ L_80D64F                     ; 80D5F9 f0 54       
+    BEQ L_80D64F                     ; 80D5F9 f0 54         already cleared (visited): stop
     LDA #$0000                       ; 80D5FB a9 00 00    
-    STA $D400,X                      ; 80D5FE 9d 00 d4    
+    STA $D400,X                      ; 80D5FE 9d 00 d4      attached: clear mark
     LDA $05,S                        ; 80D601 a3 05       
     DEC A                            ; 80D603 3a          
     DEC A                            ; 80D604 3a          
     PHA                              ; 80D605 48          
     LDA $05,S                        ; 80D606 a3 05       
     PHA                              ; 80D608 48          
-    JSR L_80D5D1                     ; 80D609 20 d1 d5    
+    JSR FloodAttached                ; 80D609 20 d1 d5      left
     PLA                              ; 80D60C 68          
     PLA                              ; 80D60D 68          
     LDA $05,S                        ; 80D60E a3 05       
@@ -8786,7 +8787,7 @@ L_80D5D1:
     PHA                              ; 80D612 48          
     LDA $05,S                        ; 80D613 a3 05       
     PHA                              ; 80D615 48          
-    JSR L_80D5D1                     ; 80D616 20 d1 d5    
+    JSR FloodAttached                ; 80D616 20 d1 d5      right
     PLA                              ; 80D619 68          
     PLA                              ; 80D61A 68          
     LDA $05,S                        ; 80D61B a3 05       
@@ -8795,7 +8796,7 @@ L_80D5D1:
     LDA $05,S                        ; 80D61F a3 05       
     DEC A                            ; 80D621 3a          
     PHA                              ; 80D622 48          
-    JSR L_80D5D1                     ; 80D623 20 d1 d5    
+    JSR FloodAttached                ; 80D623 20 d1 d5      up-left
     PLA                              ; 80D626 68          
     PLA                              ; 80D627 68          
     LDA $05,S                        ; 80D628 a3 05       
@@ -8804,7 +8805,7 @@ L_80D5D1:
     LDA $05,S                        ; 80D62C a3 05       
     DEC A                            ; 80D62E 3a          
     PHA                              ; 80D62F 48          
-    JSR L_80D5D1                     ; 80D630 20 d1 d5    
+    JSR FloodAttached                ; 80D630 20 d1 d5      down-left
     PLA                              ; 80D633 68          
     PLA                              ; 80D634 68          
     LDA $05,S                        ; 80D635 a3 05       
@@ -8813,7 +8814,7 @@ L_80D5D1:
     LDA $05,S                        ; 80D639 a3 05       
     INC A                            ; 80D63B 1a          
     PHA                              ; 80D63C 48          
-    JSR L_80D5D1                     ; 80D63D 20 d1 d5    
+    JSR FloodAttached                ; 80D63D 20 d1 d5      up-right
     PLA                              ; 80D640 68          
     PLA                              ; 80D641 68          
     LDA $05,S                        ; 80D642 a3 05       
@@ -8822,7 +8823,7 @@ L_80D5D1:
     LDA $05,S                        ; 80D646 a3 05       
     INC A                            ; 80D648 1a          
     PHA                              ; 80D649 48          
-    JSR L_80D5D1                     ; 80D64A 20 d1 d5    
+    JSR FloodAttached                ; 80D64A 20 d1 d5      down-right
     PLA                              ; 80D64D 68          
     PLA                              ; 80D64E 68          
 L_80D64F:
