@@ -10,6 +10,12 @@
 ;      $0A48 survival flag  $0A46 shots between drops  $08D2 drop countdown  $08A2 ball count
 ;      $0A4A+ per-color removed counts (48 => wild ball)  $0A5E wild ball pending
 ;      $7F:D200 board (P1), $7F:D400 flood-fill visited
+; BOARD: $7F:D200 (P1), $7F:D300 (P2). Row 0 = top. 16 bytes per row = 8 words.
+;   cell address = base + 16*row + 2*(pos >> 1)    pos = half-ball position 0..14
+;   pos & 1 = (row ^ $0856) & 1.  0 = row of 8, 1 = row of 7 (its 8th word is unused)
+; NEIGHBORS of (row, pos): (row, pos-2) (row, pos+2) (row-1, pos-1) (row-1, pos+1)
+;   (row+1, pos-1) (row+1, pos+1). In memory, for word i of an 8 row the rows above
+;   and below use words i-1 and i; for a 7 row they use words i and i+1.
 ; Data, not listed: bank $81 = velocity tables, level data ($8200) and shot path tables
 ; $85:E7AB-E86A = special ball effect scripts
 
@@ -8576,27 +8582,27 @@ L_80D4B9:
     CMP #$000F                       ; 80D4BD c9 0f 00    
     BCS L_80D539                     ; 80D4C0 b0 77       
     LDA $03,S                        ; 80D4C2 a3 03       
-    CMP $DC                          ; 80D4C4 c5 dc       
+    CMP $DC                          ; 80D4C4 c5 dc         row check: from ceiling row $DC ...
     BMI L_80D539                     ; 80D4C6 30 71       
-    CMP #$000E                       ; 80D4C8 c9 0e 00    
+    CMP #$000E                       ; 80D4C8 c9 0e 00      ... to row 13
     BCS L_80D539                     ; 80D4CB b0 6c       
-    ASL A                            ; 80D4CD 0a          
+    ASL A                            ; 80D4CD 0a            row*16
     ASL A                            ; 80D4CE 0a          
     ASL A                            ; 80D4CF 0a          
     ASL A                            ; 80D4D0 0a          
-    ORA $05,S                        ; 80D4D1 03 05       
-    ORA $B0                          ; 80D4D3 05 b0       
-    AND #$01FE                       ; 80D4D5 29 fe 01    
+    ORA $05,S                        ; 80D4D1 03 05         OR in pos (stack)
+    ORA $B0                          ; 80D4D3 05 b0         player page
+    AND #$01FE                       ; 80D4D5 29 fe 01      drop parity bit: word offset
     TAX                              ; 80D4D8 aa          
     LDA $D200,X                      ; 80D4D9 bd 00 d2    
-    CMP $B2                          ; 80D4DC c5 b2       
+    CMP $B2                          ; 80D4DC c5 b2         same value as the group?
     BNE L_80D539                     ; 80D4DE d0 59       
-    LDA $D400,X                      ; 80D4E0 bd 00 d4    
+    LDA $D400,X                      ; 80D4E0 bd 00 d4      already visited?
     BNE L_80D539                     ; 80D4E3 d0 54       
     INC A                            ; 80D4E5 1a          
     STA $D400,X                      ; 80D4E6 9d 00 d4    
     INC $B4                          ; 80D4E9 e6 b4       
-    LDA $05,S                        ; 80D4EB a3 05       
+    LDA $05,S                        ; 80D4EB a3 05         neighbor: left (pos-2)
     DEC A                            ; 80D4ED 3a          
     DEC A                            ; 80D4EE 3a          
     PHA                              ; 80D4EF 48          
@@ -8605,7 +8611,7 @@ L_80D4B9:
     JSR L_80D4B9                     ; 80D4F3 20 b9 d4    
     PLA                              ; 80D4F6 68          
     PLA                              ; 80D4F7 68          
-    LDA $05,S                        ; 80D4F8 a3 05       
+    LDA $05,S                        ; 80D4F8 a3 05         neighbor: right (pos+2)
     INC A                            ; 80D4FA 1a          
     INC A                            ; 80D4FB 1a          
     PHA                              ; 80D4FC 48          
@@ -8614,7 +8620,7 @@ L_80D4B9:
     JSR L_80D4B9                     ; 80D500 20 b9 d4    
     PLA                              ; 80D503 68          
     PLA                              ; 80D504 68          
-    LDA $05,S                        ; 80D505 a3 05       
+    LDA $05,S                        ; 80D505 a3 05         neighbor: up-left
     DEC A                            ; 80D507 3a          
     PHA                              ; 80D508 48          
     LDA $05,S                        ; 80D509 a3 05       
@@ -8623,7 +8629,7 @@ L_80D4B9:
     JSR L_80D4B9                     ; 80D50D 20 b9 d4    
     PLA                              ; 80D510 68          
     PLA                              ; 80D511 68          
-    LDA $05,S                        ; 80D512 a3 05       
+    LDA $05,S                        ; 80D512 a3 05         neighbor: down-left
     INC A                            ; 80D514 1a          
     PHA                              ; 80D515 48          
     LDA $05,S                        ; 80D516 a3 05       
@@ -8632,7 +8638,7 @@ L_80D4B9:
     JSR L_80D4B9                     ; 80D51A 20 b9 d4    
     PLA                              ; 80D51D 68          
     PLA                              ; 80D51E 68          
-    LDA $05,S                        ; 80D51F a3 05       
+    LDA $05,S                        ; 80D51F a3 05         neighbor: up-right
     DEC A                            ; 80D521 3a          
     PHA                              ; 80D522 48          
     LDA $05,S                        ; 80D523 a3 05       
@@ -8641,7 +8647,7 @@ L_80D4B9:
     JSR L_80D4B9                     ; 80D527 20 b9 d4    
     PLA                              ; 80D52A 68          
     PLA                              ; 80D52B 68          
-    LDA $05,S                        ; 80D52C a3 05       
+    LDA $05,S                        ; 80D52C a3 05         neighbor: down-right
     INC A                            ; 80D52E 1a          
     PHA                              ; 80D52F 48          
     LDA $05,S                        ; 80D530 a3 05       
@@ -15137,7 +15143,7 @@ StartSpecialEffect:
     STZ $0A20                        ; 85E363 9c 20 0a    
     LDA #$0002                       ; 85E366 a9 02 00    
     STA $0A2A                        ; 85E369 8d 2a 0a    
-    LDA $B4                          ; 85E36C a5 b4       
+    LDA $B4                          ; 85E36C a5 b4         effect origin = special ball: row
     LSR A                            ; 85E36E 4a          
     LSR A                            ; 85E36F 4a          
     LSR A                            ; 85E370 4a          
@@ -15145,11 +15151,11 @@ StartSpecialEffect:
     AND #$000F                       ; 85E372 29 0f 00    
     STA $0A32                        ; 85E375 8d 32 0a    
     LDX $0822                        ; 85E378 ae 22 08    
-    EOR $0856,X                      ; 85E37B 5d 56 08    
+    EOR $0856,X                      ; 85E37B 5d 56 08      parity
     AND #$0001                       ; 85E37E 29 01 00    
     ORA $B4                          ; 85E381 05 b4       
     AND #$000F                       ; 85E383 29 0f 00    
-    STA $0A30                        ; 85E386 8d 30 0a    
+    STA $0A30                        ; 85E386 8d 30 0a      effect origin: pos
     PLA                              ; 85E389 68          
     STA $0A18                        ; 85E38A 8d 18 0a    
     CMP #$0009                       ; 85E38D c9 09 00    
@@ -15450,13 +15456,13 @@ L_85E5D4:
     LDA $0000,Y                      ; 85E5D7 b9 00 00    
     STA $0A2A                        ; 85E5DA 8d 2a 0a    
     LDA $0002,Y                      ; 85E5DD b9 02 00    
-    ADC $0A30                        ; 85E5E0 6d 30 0a    
+    ADC $0A30                        ; 85E5E0 6d 30 0a      add script dx to origin pos
     BMI L_85E628                     ; 85E5E3 30 43       
     CMP #$000F                       ; 85E5E5 c9 0f 00    
     BCS L_85E628                     ; 85E5E8 b0 3e       
     STA $B0                          ; 85E5EA 85 b0       
     LDA $0004,Y                      ; 85E5EC b9 04 00    
-    ADC $0A32                        ; 85E5EF 6d 32 0a    
+    ADC $0A32                        ; 85E5EF 6d 32 0a      add script dy to origin row
     BMI L_85E628                     ; 85E5F2 30 34       
     CMP #$000E                       ; 85E5F4 c9 0e 00    
     BCS L_85E628                     ; 85E5F7 b0 2f       
